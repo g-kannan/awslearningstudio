@@ -165,6 +165,30 @@ app.post('/api/run', requireToken, async (req, res) => {
 });
 
 /* ---- Optional: list the text models this account can see ---- */
+/**
+ * Preview of a file the user pointed a field at (sample or their own): only images and audio, only by absolute path,
+ * only with the page's token, read-only. Lets the page show a thumbnail or an audio player before running a call.
+ */
+const PREVIEW_TYPES = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.webm': 'audio/webm',
+};
+const PREVIEW_MAX_BYTES = 30 * 1024 * 1024;
+app.get('/api/preview', requireToken, async (req, res) => {
+  const file = String(req.query.path ?? '');
+  const type = PREVIEW_TYPES[path.extname(file).toLowerCase()];
+  if (!type || !path.isAbsolute(file)) return res.status(400).json({ error: 'Not a previewable image or audio file path.' });
+  try {
+    const stat = await fs.promises.stat(file);
+    if (!stat.isFile()) throw new Error('not a file');
+    if (stat.size > PREVIEW_MAX_BYTES) return res.status(413).json({ error: 'File too large to preview.' });
+    res.set({ 'content-type': type, 'content-length': stat.size, 'cache-control': 'no-store' });
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  } catch {
+    res.status(404).json({ error: 'File not found.' });
+  }
+});
+
 app.get('/api/models/:serviceId', requireToken, async (req, res) => {
   const service = getService(req.params.serviceId);
   if (!service?.listModelsCli) return res.status(404).json({ error: 'Not supported for this service' });

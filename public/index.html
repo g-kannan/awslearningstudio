@@ -4,16 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AWS Learning Studio</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff9900'/%3E%3Cpath d='M9 21l5-10 3 6 2-3 4 7' fill='none' stroke='%23161e2d' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#121a2a" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
+        <img class="brand-mark" src="/favicon.svg" alt="" width="28" height="28" />
         <span class="brand-name">AWS Learning Studio</span>
       </div>
       <div class="pills" id="pills" aria-live="polite"></div>
+      <div class="currency" id="currency">
+        <label for="cur">Prices in</label>
+        <select id="cur" title="Currency for the cost hints (list prices are in USD)">
+          <option value="INR">₹ INR</option>
+          <option value="USD">$ USD</option>
+        </select>
+        <label class="rate" id="rate-wrap" for="rate" title="Exchange rate used for the conversion. Edit it to match today's rate.">
+          US$1 = ₹
+          <input id="rate" type="number" min="0.01" step="0.5" value="92" inputmode="decimal" aria-label="Rupees per US dollar" />
+        </label>
+      </div>
       <button class="btn ghost small" id="recheck" title="Re-check CLI, Python and credentials">Re-check</button>
     </header>
 

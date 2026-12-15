@@ -1,5 +1,13 @@
 import { listOperations } from './list.js';
 import { listModelsCli, modelPresets, runtimeOperations } from './runtime.js';
+import { cost } from '../helpers.js';
+
+const PER_TOKEN = cost(
+  '$0.00004 for a short chat',
+  'Billed per token, and the price depends on the model. Example, Amazon Nova Lite in Asia Pacific (Mumbai): $0.000071 per 1K input tokens and $0.000284 per 1K output tokens, so a short chat (100 tokens in, 100 out) is about $0.00004. Claude and larger models cost much more per token: see the Bedrock pricing page.',
+);
+const FREE = cost('free', 'This call is not billed.');
+const COSTS = { CountTokensConverse: FREE, CountTokensInvoke: FREE, ListKnowledgeBases: FREE, ListFoundationModels: FREE, ListInferenceProfiles: FREE };
 
 /**
  * Amazon Bedrock: one service page with tabs. Each operation names its tab (op.tab) and which
@@ -81,5 +89,5 @@ export default {
   },
   modelPresets,
   listModelsCli,
-  operations: [...runtimeOperations, ...listOperations],
+  operations: [...runtimeOperations, ...listOperations].map((op) => ({ ...op, cost: COSTS[op.id] ?? PER_TOKEN })),
 };

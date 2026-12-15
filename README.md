@@ -1,3 +1,5 @@
+<img src="public/icon-512.png" alt="AWS Learning Studio icon: a cloud with a play button" width="96" align="right" />
+
 # AWS Learning Studio
 
 A local studio for learning AWS services by running real calls. Pick an operation, tweak the parameters, and the studio generates **Python (boto3)** and **AWS CLI** code you can edit and run. It runs them with your own AWS CLI credentials and shows the results in the browser.
@@ -9,6 +11,19 @@ Starting with **Amazon Bedrock**, on one page with three tabs:
 | **Invoke** | `Converse`, `ConverseStream`, `InvokeModel`, `InvokeModelWithResponseStream` |
 | **Count tokens** | `CountTokens` (with a Converse or InvokeModel style input) |
 | **List** | `ListKnowledgeBases`, `ListFoundationModels`, `ListInferenceProfiles` |
+
+Plus four small pages that show a service's capabilities and the API code. Each has one switch to pick the call, and **sample files** (`samples/`, with sources and licences) so every call works on first run:
+
+| Page | Calls |
+| --- | --- |
+| **Comprehend** | `DetectPiiEntities` (with the text redacted for you), `DetectEntities`. Detected spans are highlighted in your text. |
+| **Rekognition** | `DetectLabels`, `DetectText`, `DetectFaces`, `DetectModerationLabels`. Sample chips for a dog photo, a street sign and a group portrait; or your own JPEG/PNG path (sent as bytes) or `s3://bucket/key`. |
+| **Textract** | `DetectDocumentText`, `AnalyzeDocument` (form key/values and table cells, as tables), `AnalyzeExpense` (invoice/receipt fields). Sample invoice included. |
+| **Transcribe** | *Upload sample* (step 1: copies a bundled audio file into a bucket you name), `StartTranscriptionJob`, `GetTranscriptionJob` (prints the transcript when done), `ListTranscriptionJobs`. |
+
+**Previews.** Under a file field, the chosen image shows as a thumbnail and an audio file gets a play control, so you can see or hear what you are about to send. It works for the sample chips and for any local path you type (images and audio only, `s3://` objects have no preview). The page fetches the file through `/api/preview`, which needs the page's session token and serves only image and audio files by absolute path.
+
+**Cost hints.** Every call shows a small green chip (`≈ ₹0.115 per image`) with the Asia Pacific (Mumbai, `ap-south-1`) list price; hover it for the detail. The **Prices in** control at the top right switches between **INR** (the default) and **USD**, and in INR mode you can edit the exchange rate (**US$1 = ₹ 92** by default). Both choices are remembered in the browser. AWS publishes these prices in USD, so INR is a plain conversion at your rate. Prices come from the public AWS Price List (checked December 2026) and exclude free tier, taxes (GST) and discounts, so treat them as a guide and confirm on the service's pricing page. Bedrock text calls are billed per token and vary by model; the hint uses Amazon Nova Lite as the example. List and CountTokens calls are free.
 
 More services plug in later (see [Adding a service](#adding-a-service)).
 
@@ -63,6 +78,7 @@ One page per service (`#/bedrock`), with **tabs** for groups of calls and **swit
 - **Invoke tab, two switches:** **API** (`Converse` or `InvokeModel`) × **Response** (`Complete` or `Streaming`). The four combinations are the four operations, and the selected one is named under the switches (`#/bedrock-runtime/ConverseStream` deep-links to it).
 - **Model picker:** click the Model ID field (or ▾) to browse, or type to search. Words match anywhere in the ID or name (`haiku 4.5`, `claude global`, `nova pro`), results are ranked and highlighted, and typos fall back to close matches. Your account's models load on first open (cached for a day; **Reload from account** refreshes). Recent picks are listed first, and any custom ID can be typed.
 - **Parameters are shared** across the four calls: prompts on the left, model and settings on the right. Switching calls keeps what you typed.
+- **Stop sequences** (comma-separated, with an `END` quick-pick chip): generation ends as soon as the model writes one. Converse sends `inferenceConfig.stopSequences`; InvokeModel uses each model's own key (Claude `stop_sequences`, Nova and Titan `stopSequences`, Mistral `stop`; Llama has none). Try the prompt "Count from 1 to 10, write END, then count from 11 to 20" with `END`. Whether the matched text stays in the reply, and the `stopReason`, varies by model (on Nova the reply keeps `END` and says `end_turn`).
 - **Run** (`Ctrl/Cmd+Enter`) with **Python** or **AWS CLI** (the CLI is disabled for the two streaming calls). The **Output** is the focus: live console, the model reply with token and latency stats, files the CLI wrote (such as `response.json`), and plain-English hints for common errors.
 - **Code is hidden until you want it.** **</> Show code** opens the generated, editable code beside the output (below it on narrow screens). Run uses your edits if you made any; changing a parameter regenerates the code.
 - **Nothing is lost when you navigate.** The page keeps its parameters, edited code and last output across tabs, other pages and reloads (browser localStorage), even while a run is in progress. **Reset** restores defaults and clears the output.
@@ -77,6 +93,12 @@ One page per service (`#/bedrock`), with **tabs** for groups of calls and **swit
 ### IAM permissions
 
 `Converse` and `InvokeModel` need `bedrock:InvokeModel`. `ConverseStream` and `InvokeModelWithResponseStream` need `bedrock:InvokeModelWithResponseStream`. `CountTokens` needs `bedrock:CountTokens`, and the List tab needs `bedrock:ListKnowledgeBases`, `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. The Model ID picker additionally uses `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`.
+
+The other pages need the action named after the call (`comprehend:DetectPiiEntities`, `rekognition:DetectLabels`, `transcribe:StartTranscriptionJob`, ...); each call's *About* section names it. Transcribe and Rekognition-from-S3 also need `s3:GetObject` on your file.
+
+**Transcribe needs your media in S3 (same region).** The *Upload sample* step runs `s3.upload_file` / `aws s3 cp` into a bucket **you name** (`s3:PutObject`), under `learning-studio/`. The studio never creates buckets or other resources for you, so make a bucket first if you have none (`aws s3 mb s3://your-unique-name --region <region>`), and delete the uploaded file and bucket afterwards if you want nothing left behind. Starting a transcription job creates a job record in your account. Job names must be unique, so change the name to run again. Live (streaming) transcription is not included.
+
+**Textract with the AWS CLI:** `--document` cannot take a local file directly, so the CLI works with an S3 object, or with a JSON file holding the base64 bytes (the bundled invoice ships one). Python sends any local JPEG/PNG directly.
 
 ## Security
 
@@ -106,7 +128,7 @@ export default {
 };
 ```
 
-Field types (add `group: 'prompt'` to put a field in the wide left column): `text`, `textarea`, `number`, `range`, `checkbox`, `model`. The UI, sidebar, parameter form, code tabs and output rendering come from that description, so no front-end changes are needed. Helpers for quoting and the boto3 session preamble are in `server/services/helpers.js`.
+An operation can set `cost: cost('$0.001 per call', 'tooltip')` (from `helpers.js`) for the price chip. Write prices in USD with a `$`: the UI rewrites every `$amount` into the chosen currency. Field types (add `group: 'prompt'` to put a field in the wide left column): `text` (optional `placeholder` and `samples: [{label, value}]` quick-pick chips, see `sampleChips` in `helpers.js`), `textarea`, `number`, `range`, `checkbox`, `select`, `model`. A response with a `Transcript` or `RedactedText` string is shown as a text card, and an operation with `annotate: true` and a `text` field gets its `BeginOffset`/`EndOffset` results highlighted in that text. The smallest examples are `server/services/comprehend.js` and `transcribe.js`. The UI, sidebar, parameter form, code tabs and output rendering come from that description, so no front-end changes are needed. Helpers for quoting and the boto3 session preamble are in `server/services/helpers.js`.
 
 ## Layout
 
@@ -116,6 +138,7 @@ server/runner.js           Runs python / aws, tool detection, command tokenizer
 server/config.js           .env loading
 server/services/           One module per AWS service (+ registry and helpers)
 public/                    Plain HTML/CSS/ES-module UI, no build step (hash-routed pages)
+public/favicon.svg         The app icon (also .ico, apple-touch-icon.png and icon-512.png); a cloud with a play button
 scripts/setup-python.mjs   postinstall: `uv sync` -> .venv with boto3
 pyproject.toml, uv.lock    Python dependencies (managed by uv)
 ```

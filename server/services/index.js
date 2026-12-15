@@ -1,4 +1,8 @@
 import bedrock from './bedrock/index.js';
+import comprehend from './comprehend.js';
+import rekognition from './rekognition.js';
+import textract from './textract.js';
+import transcribe from './transcribe.js';
 import { inferenceProfilePrefix, normalizeParams } from './helpers.js';
 
 /**
@@ -7,7 +11,7 @@ import { inferenceProfilePrefix, normalizeParams } from './helpers.js';
  * each operation provides `fields(ctx)`, `python(ctx, params)` and
  * `cli(ctx, params)` (or `cli: null` plus a `cliNote`).
  */
-const SERVICES = [bedrock];
+const SERVICES = [bedrock, comprehend, rekognition, textract, transcribe];
 
 /** ctx = what code generators need to know about the environment. */
 export function makeContext(cfg, region) {
@@ -38,6 +42,8 @@ export function describeServices(ctx) {
       variant: op.variant ?? null,
       label: op.label ?? op.title,
       streaming: !!op.streaming,
+      annotate: !!op.annotate,
+      cost: op.cost ?? null,
       iam: op.iam,
       docs: op.docs,
       cliDocs: op.cliDocs,

@@ -76,6 +76,38 @@ const store = {
 };
 
 /* -------------------------------------------------------------------------- */
+/* Prices: services give USD text ("$0.00125 per image"); show it in INR or USD */
+/* -------------------------------------------------------------------------- */
+
+const DEFAULT_RATE = 92;
+const money = { currency: store.get('currency', 'INR') === 'USD' ? 'USD' : 'INR', rate: Number(store.get('rate', DEFAULT_RATE)) > 0 ? Number(store.get('rate', DEFAULT_RATE)) : DEFAULT_RATE };
+
+function formatInr(usd) {
+  const v = usd * money.rate;
+  const opts = v >= 100 ? { maximumFractionDigits: 0 } : v >= 1 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 3 };
+  return `₹${v.toLocaleString('en-IN', opts)}`;
+}
+
+/** Replace every `$1.25` in a text with its rupee amount (USD mode leaves the text alone). */
+const localizeMoney = (text) => (money.currency === 'INR' ? text.replace(/\$(\d[\d,]*(?:\.\d+)?)/g, (_, n) => formatInr(parseFloat(n.replace(/,/g, '')))) : text);
+
+const costFootnote = () =>
+  money.currency === 'INR'
+    ? `Converted from USD list prices at ₹${money.rate} per US$1 (change the rate in the top bar). List prices are for Asia Pacific (Mumbai, ap-south-1) from the AWS Price List. Free tier, taxes and discounts are not included.`
+    : 'List price for Asia Pacific (Mumbai, ap-south-1), in USD, from the AWS Price List. Free tier, taxes and discounts are not included.';
+
+function paintCost(el) {
+  el.textContent = `≈ ${localizeMoney(el.dataset.short)}`;
+  el.title = `${el.dataset.note ? `${localizeMoney(el.dataset.note)}\n\n` : ''}${costFootnote()}`;
+}
+const costChip = (c) => {
+  const el = h('span', { class: 'cost', 'data-short': c.short, 'data-note': c.note ?? '' });
+  paintCost(el);
+  return el;
+};
+const refreshCosts = () => document.querySelectorAll('.cost').forEach(paintCost);
+
+/* -------------------------------------------------------------------------- */
 /* API                                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -266,7 +298,7 @@ function dimsOf(svc, tabId) {
   const variants = svc.tabs?.find((x) => x.id === tabId)?.variants ?? svc.variants;
   if (variants?.length) return variants;
   const ops = opsOfTab(svc, tabId);
-  return ops.length > 1 ? [{ id: 'op', label: 'Operation', options: ops.map((o) => ({ id: o.id, label: o.title })) }] : [];
+  return ops.length > 1 ? [{ id: 'op', label: 'Operation', options: ops.map((o) => ({ id: o.id, label: opLabel(o), hint: o.summary })) }] : [];
 }
 const variantOf = (op) => op.variant ?? { op: op.id };
 const opLabel = (op) => op.label ?? op.title;
@@ -378,6 +410,7 @@ function saveSession(s) {
         opTitle: s.out.opTitle,
         iam: s.out.iam,
         command: s.out.command,
+        sourceText: s.out.sourceText,
         segments,
         files: s.out.files.slice(0, 5).map((f) => ({ ...f, content: f.content.slice(0, 100_000) })),
         exit: s.out.exit,
@@ -472,6 +505,7 @@ function renderOpContent(s) {
     op.streaming ? h('span', { class: 'tag' }, 'stream') : null,
     !op.cliSupported ? h('span', { class: 'tag', title: op.cliNote ?? '' }, 'python only') : null,
     h('span', { class: 'muted' }, op.summary),
+    op.cost ? costChip(op.cost) : null,
     h('a', { href: op.docs, target: '_blank', rel: 'noreferrer' }, 'API reference ↗'),
     op.cliDocs ? h('a', { href: op.cliDocs, target: '_blank', rel: 'noreferrer' }, 'CLI reference ↗') : null,
   );
@@ -637,11 +671,78 @@ function renderField(f, s) {
     );
   }
   if (f.type === 'model') return renderModelField(f, s, value, set, help, id);
+  const input = h('input', { type: 'text', id, value, placeholder: f.placeholder ?? '', oninput: (e) => set(e.target.value) });
+  const chips = f.samples?.length
+    ? h('div', { class: 'samples' },
+        h('span', { class: 'muted' }, 'Samples:'),
+        f.samples.map((x) => h('button', {
+          type: 'button',
+          class: 'chip',
+          title: x.value,
+          onclick: () => {
+            input.value = x.value;
+            set(x.value);
+            input.dispatchEvent(new Event('input')); // lets the file preview follow the chip
+          },
+        }, x.label)),
+      )
+    : null;
+  const preview = f.preview ? filePreview(f.preview, input) : null;
   return h('div', { class: 'field' },
     h('label', { class: 'lbl', for: id }, f.label),
-    h('input', { type: 'text', id, value, oninput: (e) => set(e.target.value) }),
+    input,
+    chips,
+    preview?.el,
     help,
   );
+}
+
+/** Thumbnail (kind "image") or audio player (kind "audio") for the local file named in a text input. */
+function filePreview(kind, input) {
+  const el = h('div', { class: 'preview', hidden: true });
+  let url = null;
+  let timer = null;
+  let seq = 0;
+  const clear = () => {
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    el.replaceChildren();
+    el.hidden = true;
+  };
+  const update = async () => {
+    const value = input.value.trim();
+    const mine = ++seq;
+    clear();
+    // s3:// objects and non-media paths have nothing to show locally
+    if (!value || /^s3:\/\//i.test(value) || !/\.(png|jpe?g|gif|webp|wav|mp3|m4a|ogg|flac|webm)$/i.test(value)) return;
+    try {
+      const res = await api(`/api/preview?path=${encodeURIComponent(value)}`);
+      if (mine !== seq) return;
+      el.hidden = false;
+      if (!res.ok) {
+        el.append(h('span', { class: 'muted' }, res.status === 404 ? 'No preview: that file was not found.' : 'No preview for this file.'));
+        return;
+      }
+      const blob = await res.blob();
+      if (mine !== seq) return;
+      url = URL.createObjectURL(blob);
+      const name = value.split(/[\\/]/).pop();
+      el.append(
+        kind === 'audio'
+          ? h('audio', { controls: true, preload: 'metadata', src: url, 'aria-label': `Play ${name}` })
+          : h('img', { src: url, alt: `Preview of ${name}` }),
+        h('span', { class: 'muted' }, `${name} · ${(blob.size / 1024).toFixed(0)} KB`),
+      );
+    } catch {
+      /* the preview is a nicety: ignore network errors */
+    }
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(update, 350);
+  });
+  update();
+  return { el, update };
 }
 
 /* ---- model picker (searchable combobox) ---- */
@@ -1171,9 +1272,16 @@ function renderResults(s) {
   for (const text of candidates) {
     const json = safeJson(text);
     const answer = extractAnswer(json);
-    const list = answer ? null : findList(json);
-    if (answer || list) {
-      ui.answerSlot.append(answer ? renderAnswer(answer) : renderTable(list));
+    // A PII result carries both a redacted text (the answer card) and the entity list.
+    // Structured results (forms + tables) can carry several lists: show each as its own table.
+    const lists = !answer || typeof json?.RedactedText === 'string' ? findLists(json) : [];
+    if (answer || lists.length) {
+      if (lists[0] && out.sourceText) {
+        const marked = renderAnnotated(out.sourceText, lists[0].rows);
+        if (marked) ui.answerSlot.append(marked);
+      }
+      if (answer) ui.answerSlot.append(renderAnswer(answer));
+      for (const list of lists) ui.answerSlot.append(renderTable(list));
       break;
     }
   }
@@ -1198,6 +1306,7 @@ async function run() {
 
   const ac = new AbortController();
   const out = newOut(kind, s.op);
+  if (s.op.annotate) out.sourceText = String(s.params.text ?? ''); // lets the result highlight entities in place
   s.ac = ac;
   s.out = out;
   s.running = true;
@@ -1282,6 +1391,9 @@ const joinText = (arr) => (Array.isArray(arr) ? arr.map((c) => c?.text).filter(B
 /** Pull the model's reply text and usage numbers out of the common Bedrock response shapes. */
 function extractAnswer(root) {
   if (!root) return null;
+  if (typeof root.MediaFileUri === 'string') return { title: 'Uploaded. Use this as the Media file in StartTranscriptionJob', text: root.MediaFileUri, stats: [] };
+  if (typeof root.Transcript === 'string' && root.Transcript) return { title: 'Transcript', text: root.Transcript, stats: [] };
+  if (typeof root.RedactedText === 'string') return { title: 'Redacted text', text: root.RedactedText, stats: [] };
   if (typeof root.inputTokens === 'number' && !root.output && !root.usage) {
     // CountTokens
     return { title: 'Token count', text: `${root.inputTokens.toLocaleString()} input tokens`, big: true, stats: [] };
@@ -1299,31 +1411,74 @@ function extractAnswer(root) {
   const stats = [];
   const add = (label, v) => v != null && v !== '' && stats.push([label, v]);
   add('stop reason', m.stopReason ?? m.stop_reason ?? m.results?.[0]?.completionReason);
+  add('stopped at', m.stop_sequence); // Anthropic InvokeModel: which stop sequence matched
   add('input tokens', m.usage?.inputTokens ?? m.usage?.input_tokens ?? m.prompt_token_count ?? headers['x-amzn-bedrock-input-token-count']);
   add('output tokens', m.usage?.outputTokens ?? m.usage?.output_tokens ?? m.generation_token_count ?? headers['x-amzn-bedrock-output-token-count']);
   add('latency', m.metrics?.latencyMs != null ? `${m.metrics.latencyMs} ms` : headers['x-amzn-bedrock-invocation-latency'] ? `${headers['x-amzn-bedrock-invocation-latency']} ms` : null);
   return { text, stats };
 }
 
-/** The first array of objects in a response (e.g. knowledgeBaseSummaries), for list calls. */
-function findList(root) {
-  if (!root || typeof root !== 'object') return null;
+/** Every non-empty array of objects at the top of a response (e.g. knowledgeBaseSummaries), for list calls. */
+function findLists(root) {
+  if (!root || typeof root !== 'object') return [];
+  const found = [];
   for (const [key, v] of Object.entries(root)) {
     if (!Array.isArray(v) || key === 'ResponseMetadata') continue;
-    if (v.every((x) => x && typeof x === 'object' && !Array.isArray(x)) && (v.length || /Summaries$|^items$/i.test(key))) return { key, rows: v };
+    if (v.every((x) => x && typeof x === 'object' && !Array.isArray(x)) && (v.length || /Summaries$|^items$/i.test(key))) found.push({ key, rows: v });
   }
-  return null;
+  return found;
+}
+const findList = (root) => findLists(root)[0] ?? null;
+
+function cellText(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000);
+  if (Array.isArray(v)) {
+    if (v.length && v.every((x) => x && typeof x === 'object')) {
+      return v.every((x) => x.Name) ? v.map((x) => x.Name).join(', ') : `${v.length} item${v.length === 1 ? '' : 's'}`;
+    }
+    return v.map(cellText).join(', ');
+  }
+  if (typeof v === 'object') {
+    if (v.modelArn) return v.modelArn.split('/').pop();
+    if (v.Name) return v.Name;
+    if ('Value' in v && typeof v.Value !== 'object') return String(v.Value); // e.g. Smile {Value, Confidence}
+    if ('Low' in v && 'High' in v) return `${v.Low}-${v.High}`; // e.g. AgeRange
+    const json = JSON.stringify(v);
+    return json.length > 60 ? `${json.slice(0, 57)}…` : json;
+  }
+  return String(v);
 }
 
-const cellText = (v) =>
-  v == null ? '' : Array.isArray(v) ? v.map(cellText).join(', ') : typeof v === 'object' ? (v.modelArn ? v.modelArn.split('/').pop() : JSON.stringify(v)) : String(v);
+/** The source text with each detected entity highlighted (offsets are in characters, as Comprehend reports them). */
+function renderAnnotated(text, rows) {
+  const spans = rows
+    .filter((r) => Number.isInteger(r.BeginOffset) && Number.isInteger(r.EndOffset) && r.EndOffset > r.BeginOffset)
+    .sort((a, b) => a.BeginOffset - b.BeginOffset);
+  if (!spans.length) return null;
+  const chars = Array.from(text); // code points, matching Python indexing
+  const nodes = [];
+  let at = 0;
+  for (const r of spans) {
+    if (r.BeginOffset < at) continue; // overlapping span
+    nodes.push(chars.slice(at, r.BeginOffset).join(''));
+    nodes.push(h('mark', { class: 'ent', title: `${r.Type}${r.Score != null ? ` · ${cellText(r.Score)}` : ''}` },
+      chars.slice(r.BeginOffset, r.EndOffset).join(''), h('small', {}, r.Type)));
+    at = r.EndOffset;
+  }
+  nodes.push(chars.slice(at).join(''));
+  return h('div', { class: 'answer' }, h('h3', {}, 'Detected in your text'), h('div', { class: 'text annotated' }, nodes));
+}
 
 const TABLE_ROW_LIMIT = 300;
-const PREFERRED_COLUMNS = ['knowledgeBaseId', 'inferenceProfileId', 'modelId', 'name', 'modelName', 'inferenceProfileName', 'providerName', 'status', 'type', 'inputModalities', 'outputModalities', 'inferenceTypesSupported', 'updatedAt'];
+const PREFERRED_COLUMNS = ['Table', 'Row', 'Column', 'Key', 'Label', 'Value', 'Text', 'Type', 'Score', 'BeginOffset', 'EndOffset', 'Name', 'Confidence', 'DetectedText', 'TranscriptionJobName', 'TranscriptionJobStatus', 'LanguageCode', 'CreationTime', 'knowledgeBaseId', 'inferenceProfileId', 'modelId', 'name', 'modelName', 'inferenceProfileName', 'providerName', 'status', 'type', 'inputModalities', 'outputModalities', 'inferenceTypesSupported', 'updatedAt'];
+
+/** Columns that are geometry or bulky detail: the console still has them. */
+const HIDDEN_COLUMNS = new Set(['Geometry', 'BoundingBox', 'Polygon', 'Landmarks', 'Pose', 'Quality', 'Instances', 'Aliases', 'Id', 'ParentId', 'ExpenseIndex']);
 
 function renderTable({ key, rows }) {
   const seen = [];
-  for (const r of rows) for (const k of Object.keys(r)) if (!seen.includes(k)) seen.push(k);
+  for (const r of rows) for (const k of Object.keys(r)) if (!seen.includes(k) && !HIDDEN_COLUMNS.has(k)) seen.push(k);
   const columns = [...PREFERRED_COLUMNS.filter((c) => seen.includes(c)), ...seen.filter((c) => !PREFERRED_COLUMNS.includes(c))].slice(0, 7);
   return h('div', { class: 'answer' },
     h('h3', {}, `${key} · ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`),
@@ -1334,7 +1489,7 @@ function renderTable({ key, rows }) {
             h('tbody', {}, rows.slice(0, TABLE_ROW_LIMIT).map((r) => h('tr', {}, columns.map((c) => h('td', {}, cellText(r[c])))))),
           ),
         )
-      : h('p', { class: 'muted' }, 'Nothing returned. This is normal if you have none in this region.'),
+      : h('p', { class: 'muted' }, 'The list is empty. That is normal if nothing matched, or you have none in this region.'),
     rows.length > TABLE_ROW_LIMIT ? h('p', { class: 'muted' }, `Showing the first ${TABLE_ROW_LIMIT}. The console has everything.`) : null,
     columns.length < seen.length ? h('p', { class: 'muted' }, `Showing ${columns.length} of ${seen.length} columns; the console has all of them.`) : null,
   );
@@ -1366,9 +1521,19 @@ const HINTS = [
   [/ExpiredToken|token.*expired|SSO.*(expired|invalid)|Error loading SSO Token|SSO session/i, () => `Your credentials expired. Run \`aws sso login${state.config.profile ? ` --profile ${state.config.profile}` : ''}\` in a terminal, then click Re-check.`],
   [/Unable to locate credentials|NoCredentialsError|ProfileNotFound|could not be found/i, () => 'No usable credentials. Check `AWS_PROFILE` in `.env` against `aws configure list-profiles`.'],
   [/on-demand throughput isn.?t supported|inference profile/i, () => 'This model must be called through an inference profile. Use an ID with a prefix such as `us.`, `eu.`, `apac.` or `global.`, or search the model list (the Model ID field) for one.'],
-  [/AccessDeniedException|not authorized to perform/i, (out) => `Access denied. The IAM identity needs \`${(out.iam ?? 'the Bedrock invoke permission').split(' ')[0]}\`, and the model must be available to your account in this region.`],
+  [/AccessDenied|not authorized to perform/i, (out) => `Access denied. The IAM identity needs \`${(out.iam ?? 'the Bedrock invoke permission').split(' ')[0]}\`${!out.iam || out.iam.startsWith('bedrock') ? ', and the model must be available to your account in this region' : ''}.`],
   [/CountTokens operation.*(doesn't support counting tokens|identifier is invalid)/i, () => 'CountTokens only works for some models and needs a plain foundation model ID, with no `us.` / `apac.` / `global.` prefix. Newer Claude models and Nova do not support it. Open the Model ID picker: it checks which of your models do. Known good: `anthropic.claude-haiku-4-5-20251001-v1:0`.'],
   [/ResourceNotFoundException|model identifier is invalid|invalid model/i, (out) => (out.opId?.startsWith('CountTokens') ? null : 'That model ID is not valid in this region. Open the Model ID picker to see what your account can use.')],
+  [/FileNotFoundError|No such file or directory|Error parsing parameter '--image-bytes'/i, () => 'The file field must be the path of a real file on this computer (or, for images and documents, an `s3://bucket/key` URI). The sample chips fill in a working path.'],
+  [/NoSuchBucket|specified bucket does not exist/i, () => 'That S3 bucket does not exist. Enter one of your own buckets in this region, or create one with `aws s3 mb s3://your-unique-name --region <region>`.'],
+  [/Invalid bucket name|Bucket.*must not be empty|Invalid length for parameter Bucket/i, () => 'Enter the name of an existing S3 bucket in this region.'],
+  [/InvalidParameterException|Unsupported.*document|UnsupportedDocumentException/i, (out) => (out.opId?.match(/Document|Expense/) ? 'Textract accepts JPEG and PNG as bytes (up to 5 MB), and a one-page PDF/TIFF from S3.' : null)],
+  [/InvalidImageFormatException/i, () => 'Rekognition accepts JPEG and PNG images only (up to 5 MB as bytes).'],
+  [/InvalidS3ObjectException|Unable to get object metadata from S3/i, () => 'The service could not read that S3 object. Check the bucket and key, that the bucket is in this region, and that you can `s3:GetObject` it.'],
+  [/ConflictException|already exists/i, (out) => (out.opId === 'StartTranscriptionJob' ? 'Transcription job names must be unique in an account and region. Change the Job name and run again.' : null)],
+  [/requested job couldn.?t be found/i, () => 'No job with that name in this account and region. Run ListTranscriptionJobs to see what exists, or start one first.'],
+  [/BadRequestException/i, (out) => (out.opId === 'StartTranscriptionJob' ? 'Transcribe could not use that file. The S3 object must exist, be an audio/video format Transcribe supports, live in the same region as this page, and be readable by your identity.' : null)],
+  [/UnsupportedLanguageException|language.*not supported/i, () => 'PII detection supports English (`en`) and Spanish (`es`) only. Use DetectEntities for other languages.'],
   [/ThrottlingException|Too many requests/i, () => 'Throttled. Wait a few seconds and retry.'],
   [/MissingDependencyException|botocore\[crt\]/i, () => 'boto3 needs the `crt` extra for this credential type (for example `aws login`). Run `npm run setup:python` to install it.'],
   [/No module named 'boto3'|ModuleNotFoundError/i, () => 'Run `npm run setup:python` (uses uv) to create the `.venv` with boto3.'],
@@ -1393,6 +1558,30 @@ document.addEventListener('keydown', (e) => {
     run();
   }
 });
+/* currency picker (top right): INR by default, USD optional, editable exchange rate */
+const curSel = $('#cur');
+const rateInput = $('#rate');
+const syncCurrencyUi = () => {
+  curSel.value = money.currency;
+  rateInput.value = String(money.rate);
+  $('#rate-wrap').hidden = money.currency !== 'INR';
+};
+curSel.addEventListener('change', () => {
+  money.currency = curSel.value === 'USD' ? 'USD' : 'INR';
+  store.set('currency', money.currency);
+  syncCurrencyUi();
+  refreshCosts();
+});
+rateInput.addEventListener('input', () => {
+  const v = parseFloat(rateInput.value);
+  if (!(v > 0)) return; // keep the last good rate until the field holds a valid number
+  money.rate = v;
+  store.set('rate', v);
+  refreshCosts();
+});
+rateInput.addEventListener('blur', syncCurrencyUi); // an empty or invalid entry snaps back to the saved rate
+syncCurrencyUi();
+
 $('#recheck').addEventListener('click', async () => {
   state.config = (await (await fetch('/api/bootstrap')).json()).config;
   checkStatus();

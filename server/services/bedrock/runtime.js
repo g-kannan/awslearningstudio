@@ -39,14 +39,19 @@ const llamaPrompt = (p) =>
 
 const userText = (p) => (p.system ? `${p.system}\n\n${p.prompt}` : p.prompt);
 
+/** The stop sequences typed in the form ("END, ###" -> ["END", "###"]); the model stops before writing one. */
+export const stopList = (p) => String(p.stopSequences ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
 /** Request body as a JS object (used for the CLI `--body`). */
 function bodyObject(family, p) {
+  const stops = stopList(p);
   switch (family) {
     case 'anthropic':
       return {
         anthropic_version: 'bedrock-2023-05-31',
         max_tokens: p.maxTokens,
         temperature: p.temperature,
+        ...(stops.length ? { stop_sequences: stops } : {}),
         ...(p.system ? { system: p.system } : {}),
         messages: [{ role: 'user', content: [{ type: 'text', text: p.prompt }] }],
       };
@@ -55,31 +60,37 @@ function bodyObject(family, p) {
         schemaVersion: 'messages-v1',
         ...(p.system ? { system: [{ text: p.system }] } : {}),
         messages: [{ role: 'user', content: [{ text: p.prompt }] }],
-        inferenceConfig: { maxTokens: p.maxTokens, temperature: p.temperature },
+        inferenceConfig: { maxTokens: p.maxTokens, temperature: p.temperature, ...(stops.length ? { stopSequences: stops } : {}) },
       };
     case 'titan':
       return {
         inputText: userText(p),
-        textGenerationConfig: { maxTokenCount: p.maxTokens, temperature: p.temperature },
+        textGenerationConfig: { maxTokenCount: p.maxTokens, temperature: p.temperature, ...(stops.length ? { stopSequences: stops } : {}) },
       };
-    case 'llama':
+    case 'llama': // Llama's InvokeModel body has no stop-sequence setting
       return { prompt: llamaPrompt(p), max_gen_len: p.maxTokens, temperature: p.temperature };
     case 'mistral':
-      return { prompt: `<s>[INST] ${userText(p)} [/INST]`, max_tokens: p.maxTokens, temperature: p.temperature };
+      return { prompt: `<s>[INST] ${userText(p)} [/INST]`, max_tokens: p.maxTokens, temperature: p.temperature, ...(stops.length ? { stop: stops } : {}) };
     default:
       return { prompt: userText(p), max_tokens: p.maxTokens, temperature: p.temperature };
   }
 }
 
+/** Converse / ConverseStream `inferenceConfig`: the same for every model, `stopSequences` included. */
+const converseConfig = (p) => ({ maxTokens: p.maxTokens, temperature: p.temperature, ...(stopList(p).length ? { stopSequences: stopList(p) } : {}) });
+const pyConverseConfig = (p) =>
+  `{"maxTokens": max_tokens, "temperature": temperature${stopList(p).length ? ', "stopSequences": stop_sequences' : ''}}`;
+
 /** Request body as Python source (`body = {...}`) using the variables defined above it. */
 function pyBody(family, p) {
   const sys = !!p.system;
+  const stop = stopList(p).length > 0;
   switch (family) {
     case 'anthropic':
       return String.raw`body = {
     "anthropic_version": "bedrock-2023-05-31",
     "max_tokens": max_tokens,
-    "temperature": temperature,${sys ? '\n    "system": system_prompt,' : ''}
+    "temperature": temperature,${stop ? '\n    "stop_sequences": stop_sequences,  # generation ends when the model writes any of these' : ''}${sys ? '\n    "system": system_prompt,' : ''}
     "messages": [
         {"role": "user", "content": [{"type": "text", "text": prompt}]},
     ],
@@ -90,13 +101,13 @@ function pyBody(family, p) {
     "messages": [
         {"role": "user", "content": [{"text": prompt}]},
     ],
-    "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature},
+    "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature${stop ? ', "stopSequences": stop_sequences' : ''}},
 }`;
     case 'titan':
       return String.raw`${sys ? 'user_text = system_prompt + "\\n\\n" + prompt' : 'user_text = prompt'}
 body = {
     "inputText": user_text,
-    "textGenerationConfig": {"maxTokenCount": max_tokens, "temperature": temperature},
+    "textGenerationConfig": {"maxTokenCount": max_tokens, "temperature": temperature${stop ? ', "stopSequences": stop_sequences' : ''}},
 }`;
     case 'llama':
       return String.raw`formatted_prompt = (
@@ -106,13 +117,15 @@ body = {
     "<|start_header_id|>user<|end_header_id|>\n\n" + prompt + "<|eot_id|>"
     "<|start_header_id|>assistant<|end_header_id|>\n\n"
 )
-body = {"prompt": formatted_prompt, "max_gen_len": max_tokens, "temperature": temperature}`;
+body = {"prompt": formatted_prompt, "max_gen_len": max_tokens, "temperature": temperature}${
+      stop ? '\n# Note: Llama\'s InvokeModel body has no stop-sequence setting, so your stop sequences are not sent. Use Converse for that.' : ''
+    }`;
     case 'mistral':
       return String.raw`${sys ? 'user_text = system_prompt + "\\n\\n" + prompt' : 'user_text = prompt'}
 body = {
     "prompt": "<s>[INST] " + user_text + " [/INST]",
     "max_tokens": max_tokens,
-    "temperature": temperature,
+    "temperature": temperature,${stop ? '\n    "stop": stop_sequences,' : ''}
 }`;
     default:
       return String.raw`# NOTE: this model family isn't recognized, so this is a generic guess.
@@ -148,6 +161,7 @@ function pyVars(ctx, p, { generation = true } = {}) {
   if (p.system) lines.push(`system_prompt = ${pyStr(p.system)}`);
   lines.push(`prompt = ${pyStr(p.prompt)}`);
   if (generation) lines.push(`max_tokens = ${p.maxTokens}`, `temperature = ${p.temperature}`);
+  if (generation && stopList(p).length) lines.push(`stop_sequences = ${JSON.stringify(stopList(p))}  # generation ends when the model writes any of these`);
   return lines.join('\n');
 }
 
@@ -193,6 +207,15 @@ function commonFields(ctx, { extra = [] } = {}) {
       default: 0.5,
       help: '0 = most deterministic, 1 = most varied.',
     },
+    {
+      name: 'stopSequences',
+      label: 'Stop sequences',
+      type: 'text',
+      default: '',
+      placeholder: 'e.g. END   (comma-separate several)',
+      samples: [{ label: 'END', value: 'END' }, { label: '###', value: '###' }, { label: 'END, STOP', value: 'END, STOP' }],
+      help: 'Generation ends as soon as the model writes one of these. Whether the matched text is kept and what stopReason says varies by model (Nova keeps it and says end_turn; Claude says stop_sequence). Leave empty for none.',
+    },
     ...extra,
   ];
 }
@@ -233,6 +256,7 @@ const invokeModel = {
     'Both `contentType` and `accept` are usually `application/json`.',
     'The reply `body` is a stream of bytes: read it, then `json.loads` it. The CLI instead writes it to an output file.',
     'Token counts come back as HTTP headers (`x-amzn-bedrock-input-token-count`, `...-output-token-count`).',
+    'Stop sequences are named differently per model: Claude `stop_sequences`, Nova and Titan `stopSequences` (inside their config object), Mistral `stop`. Llama has none in InvokeModel. Converse hides all of this behind one `inferenceConfig.stopSequences`.',
     'Use InvokeModel for model-specific features, embeddings, and image or video models. For plain chat, Converse is simpler.',
   ],
   tryThis: [
@@ -354,13 +378,14 @@ const converse = {
   cliDocs: `${CLI_DOCS}/converse.html`,
   concepts: [
     'Messages are `{role, content: [{text}]}`; roles alternate `user` / `assistant`. The system prompt is a separate `system` list.',
-    '`inferenceConfig` (maxTokens, temperature, topP, stopSequences) is the same for every model.',
+    '`inferenceConfig` (maxTokens, temperature, topP, stopSequences) is the same for every model. `stopSequences` ends the reply as soon as the model writes one of your strings. Whether that string is kept in the text, and the `stopReason` reported (`stop_sequence` or `end_turn`), differs by model.',
     'The reply is `output.message.content[]`; `stopReason` tells you why it ended (end_turn, max_tokens, ...).',
     '`usage` has the token counts and `metrics.latencyMs` the server-side latency, so there is no header digging as with InvokeModel.',
     'Converse also unlocks tool use, guardrails and documents/images with the same code.',
   ],
   tryThis: [
     'Change the model; the code stays identical. That is the point of Converse.',
+    'Stop sequences: ask "Count from 1 to 10, write END, then count from 11 to 20", pick the END chip, and the reply stops at 10 instead of going on to 20. Compare `stopReason` across models.',
     'Set Max tokens to 10 and watch `stopReason` become `max_tokens`.',
     'Clear the system prompt: the `system` argument disappears from the request.',
   ],
@@ -374,7 +399,7 @@ response = bedrock.converse(
     messages=[
         {"role": "user", "content": [{"text": prompt}]},
     ],
-    inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
+    inferenceConfig=${pyConverseConfig(p)},
 )
 
 response.pop("ResponseMetadata", None)  # trimmed: HTTP details are noise here
@@ -387,7 +412,7 @@ print(json.dumps(response, indent=2, default=str))
       `--model-id ${shArg(p.modelId)}`,
       ...(p.system ? [`--system ${shJson([{ text: p.system }])}`] : []),
       `--messages ${shJson([{ role: 'user', content: [{ text: p.prompt }] }])}`,
-      `--inference-config ${shJson({ maxTokens: p.maxTokens, temperature: p.temperature })}`,
+      `--inference-config ${shJson(converseConfig(p))}`,
       ...cliCommon(ctx),
     ]);
   },
@@ -439,7 +464,7 @@ response = bedrock.converse_stream(
     messages=[
         {"role": "user", "content": [{"text": prompt}]},
     ],
-    inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
+    inferenceConfig=${pyConverseConfig(p)},
 )
 
 metadata = None
