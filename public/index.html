@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AWS Learning Studio</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff9900'/%3E%3Cpath d='M9 21l5-10 3 6 2-3 4 7' fill='none' stroke='%23161e2d' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">AWS Learning Studio</span>
+      </div>
+      <div class="pills" id="pills" aria-live="polite"></div>
+      <button class="btn ghost small" id="recheck" title="Re-check CLI, Python and credentials">Re-check</button>
+    </header>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <div class="shell">
+      <aside class="sidebar" id="sidebar" aria-label="Services and operations"></aside>
+      <main class="main" id="main">
+        <p class="muted pad">Loading…</p>
+      </main>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
