@@ -2,7 +2,15 @@
 
 A local studio for learning AWS services by running real calls. Pick an operation, tweak the parameters, and the studio generates **Python (boto3)** and **AWS CLI** code you can edit and run. It runs them with your own AWS CLI credentials and shows the results in the browser.
 
-Starting with **Amazon Bedrock Runtime**: `Converse`, `ConverseStream`, `InvokeModel`, `InvokeModelWithResponseStream`. More services plug in later (see [Adding a service](#adding-a-service)).
+Starting with **Amazon Bedrock**, on one page with three tabs:
+
+| Tab | Calls |
+| --- | --- |
+| **Invoke** | `Converse`, `ConverseStream`, `InvokeModel`, `InvokeModelWithResponseStream` |
+| **Count tokens** | `CountTokens` (with a Converse or InvokeModel style input) |
+| **List** | `ListKnowledgeBases`, `ListFoundationModels`, `ListInferenceProfiles` |
+
+More services plug in later (see [Adding a service](#adding-a-service)).
 
 ```
 npm install
@@ -28,6 +36,8 @@ No Docker, database, Redis or cloud infrastructure: it is one local Node process
 2. `npm install`. A `postinstall` step runs `uv sync`, which creates a private `.venv` with the dependencies in `pyproject.toml` (boto3); your global Python is untouched. To add Python packages for your own experiments, use `uv add <package>`. Skip it with `SKIP_PYTHON_SETUP=1`, or rerun it with `npm run setup:python`.
 3. `npm run dev`
 
+   `npm run dev` has **live reload**: edit anything in `public/`, `.env` or `server/` and the open browser tab refreshes itself (the server restarts on `server/` changes). Your parameters, code and last output are kept across the reload. `npm start` runs the same server without watching.
+
 The header shows what the studio sees: profile, region, your AWS account/identity, CLI version, Python and boto3. A banner explains anything that needs fixing (for example `aws sso login --profile <name>` when an SSO session expired).
 
 ### `.env` reference
@@ -43,14 +53,22 @@ The header shows what the studio sees: profile, region, your AWS account/identit
 
 `.env` is re-read on every request, so changing the profile or region does not need a restart. `.env` wins over variables already set in your shell.
 
-> Models: recent models are called through a **cross-region inference profile** (IDs starting `us.`, `eu.`, `apac.` or `global.`). If a call says the model "isn't supported" or the ID is invalid, use the **Load my models** button next to the model field. It lists what your account can use in the current region.
+> Models: recent models are called through a **cross-region inference profile** (IDs starting `us.`, `eu.`, `apac.` or `global.`). If a call says the model "isn't supported" or the ID is invalid, open the **Model ID** picker: it lists what your account can use in the current region.
 
 ## Using the studio
 
-- **Parameters** (left) generate the code. Changing one regenerates it.
-- **Code** (right) is editable. Switch between **Python (boto3)** and **AWS CLI**. `Ctrl/Cmd+Enter` runs it, **Stop** kills it, **Reset** discards your edits.
-- **Output** streams stdout/stderr live, extracts the model reply and token/latency stats when it recognizes the response, shows files the CLI wrote (such as `response.json`), and explains common errors.
-- Each operation has a short *How it works* / *Try this* panel plus the IAM action it needs.
+One page per service (`#/bedrock`), with **tabs** for groups of calls and **switches** inside a tab for the exact call. For Bedrock:
+
+- **Tabs:** *Invoke*, *Count tokens*, *List*. Each tab remembers the call you last used on it.
+- **Invoke tab, two switches:** **API** (`Converse` or `InvokeModel`) × **Response** (`Complete` or `Streaming`). The four combinations are the four operations, and the selected one is named under the switches (`#/bedrock-runtime/ConverseStream` deep-links to it).
+- **Model picker:** click the Model ID field (or ▾) to browse, or type to search. Words match anywhere in the ID or name (`haiku 4.5`, `claude global`, `nova pro`), results are ranked and highlighted, and typos fall back to close matches. Your account's models load on first open (cached for a day; **Reload from account** refreshes). Recent picks are listed first, and any custom ID can be typed.
+- **Parameters are shared** across the four calls: prompts on the left, model and settings on the right. Switching calls keeps what you typed.
+- **Run** (`Ctrl/Cmd+Enter`) with **Python** or **AWS CLI** (the CLI is disabled for the two streaming calls). The **Output** is the focus: live console, the model reply with token and latency stats, files the CLI wrote (such as `response.json`), and plain-English hints for common errors.
+- **Code is hidden until you want it.** **</> Show code** opens the generated, editable code beside the output (below it on narrow screens). Run uses your edits if you made any; changing a parameter regenerates the code.
+- **Nothing is lost when you navigate.** The page keeps its parameters, edited code and last output across tabs, other pages and reloads (browser localStorage), even while a run is in progress. **Reset** restores defaults and clears the output.
+- **Count tokens** takes a plain foundation model ID (`anthropic.claude-haiku-4-5-20251001-v1:0`), not an inference profile ID, and only some models support it (Claude yes, Nova no). It has its own Model ID field for that reason: on first open the picker **checks which of your Anthropic models actually support it** (it tries each once with a tiny count request, a few seconds, cached for a day; *Check again* redoes it) and lists only those. In a test account that was 5 of 15 models (Claude 4.5/4.6 Haiku, Sonnet and Opus); newer Claude models and Nova were rejected. The result is shown as a big number.
+- **List results** appear as a table (with the full JSON in the console). Knowledge bases come from the `bedrock-agent` API; models and inference profiles from the `bedrock` control plane. Pagination is done with a boto3 paginator / the CLI's `--max-items`.
+- *About this call* (collapsed) explains how the selected call works, what to try, and the IAM action it needs.
 
 **AWS CLI commands** are executed directly, not through a shell, so the bash-style quoting (`'...'`, `\` line breaks) behaves the same on Windows, macOS and Linux. Only commands starting with `aws` run.
 
@@ -58,7 +76,7 @@ The header shows what the studio sees: profile, region, your AWS account/identit
 
 ### IAM permissions
 
-`Converse` and `InvokeModel` need `bedrock:InvokeModel`. `ConverseStream` and `InvokeModelWithResponseStream` need `bedrock:InvokeModelWithResponseStream`. "Load my models" additionally uses `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`.
+`Converse` and `InvokeModel` need `bedrock:InvokeModel`. `ConverseStream` and `InvokeModelWithResponseStream` need `bedrock:InvokeModelWithResponseStream`. `CountTokens` needs `bedrock:CountTokens`, and the List tab needs `bedrock:ListKnowledgeBases`, `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. The Model ID picker additionally uses `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`.
 
 ## Security
 
@@ -76,6 +94,7 @@ Each service is one file in `server/services/` registered in `server/services/in
 ```js
 export default {
   id: 's3', name: 'Amazon S3', short: 'S3', description: '...', docs: 'https://...',
+  // Optional: switches that choose between operations (see server/services/bedrock/index.js: `tabs`, each with `variants`; operations name their `tab` and `variant`). Without it the page shows one switch listing the operations.
   operations: [{
     id: 'ListBuckets', title: 'ListBuckets', api: 'ListBuckets', summary: '...',
     iam: 's3:ListAllMyBuckets', docs: 'https://...',
@@ -87,7 +106,7 @@ export default {
 };
 ```
 
-Field types: `text`, `textarea`, `number`, `range`, `checkbox`, `model`. The UI, sidebar, parameter form, code tabs and output rendering come from that description, so no front-end changes are needed. Helpers for quoting and the boto3 session preamble are in `server/services/helpers.js`.
+Field types (add `group: 'prompt'` to put a field in the wide left column): `text`, `textarea`, `number`, `range`, `checkbox`, `model`. The UI, sidebar, parameter form, code tabs and output rendering come from that description, so no front-end changes are needed. Helpers for quoting and the boto3 session preamble are in `server/services/helpers.js`.
 
 ## Layout
 
@@ -96,7 +115,7 @@ server/index.js            Express app: security checks, API, NDJSON run streami
 server/runner.js           Runs python / aws, tool detection, command tokenizer
 server/config.js           .env loading
 server/services/           One module per AWS service (+ registry and helpers)
-public/                    Plain HTML/CSS/ES-module UI, no build step
+public/                    Plain HTML/CSS/ES-module UI, no build step (hash-routed pages)
 scripts/setup-python.mjs   postinstall: `uv sync` -> .venv with boto3
 pyproject.toml, uv.lock    Python dependencies (managed by uv)
 ```

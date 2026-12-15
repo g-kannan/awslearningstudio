@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Python environment used to run the boto3 examples (managed with uv: `uv sync`)."
 requires-python = ">=3.9"
 dependencies = [
-    "boto3",
+    "boto3[crt]",  # [crt] is needed for `aws login` / some SSO credential providers
 ]
 
 [tool.uv]

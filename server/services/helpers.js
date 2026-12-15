@@ -77,5 +77,5 @@ export function inferenceProfilePrefix(region = '') {
   if (region.startsWith('us-')) return 'us.';
   if (region.startsWith('eu-')) return 'eu.';
   if (region.startsWith('ap-')) return 'apac.';
-  return ''; // other regions: pick an ID from "Load my models"
+  return ''; // other regions: pick an ID from the model picker
 }

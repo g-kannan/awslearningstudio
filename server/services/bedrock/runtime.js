@@ -6,7 +6,7 @@ import {
   pyStr,
   shArg,
   shJson,
-} from './helpers.js';
+} from '../helpers.js';
 
 /* -------------------------------------------------------------------------- */
 /* Model families: InvokeModel bodies are model-specific                       */
@@ -143,15 +143,18 @@ ${body}`;
 /* Shared pieces                                                               */
 /* -------------------------------------------------------------------------- */
 
-function pyVars(ctx, p, { withSystem = true } = {}) {
+function pyVars(ctx, p, { generation = true } = {}) {
   const lines = [`MODEL_ID = ${JSON.stringify(p.modelId)}`];
-  if (withSystem && p.system) lines.push(`system_prompt = ${pyStr(p.system)}`);
+  if (p.system) lines.push(`system_prompt = ${pyStr(p.system)}`);
   lines.push(`prompt = ${pyStr(p.prompt)}`);
-  lines.push(`max_tokens = ${p.maxTokens}`, `temperature = ${p.temperature}`);
+  if (generation) lines.push(`max_tokens = ${p.maxTokens}`, `temperature = ${p.temperature}`);
   return lines.join('\n');
 }
 
-function commonFields(ctx, { prompt, extra = [] }) {
+const DEFAULT_PROMPT = 'In a few sentences, explain what Amazon Bedrock is and who it is for.';
+
+/** Fields shared by all four calls. `group: 'prompt'` fields form the wide left column. */
+function commonFields(ctx, { extra = [] } = {}) {
   return [
     {
       name: 'modelId',
@@ -164,11 +167,12 @@ function commonFields(ctx, { prompt, extra = [] }) {
       name: 'system',
       label: 'System prompt',
       type: 'textarea',
-      rows: 2,
+      group: 'prompt',
+      rows: 3,
       default: 'You are a concise, friendly AWS tutor.',
       help: 'Sets behaviour for the whole conversation. Leave empty to omit it.',
     },
-    { name: 'prompt', label: 'User prompt', type: 'textarea', rows: 4, default: prompt },
+    { name: 'prompt', label: 'User prompt', type: 'textarea', group: 'prompt', rows: 7, default: DEFAULT_PROMPT },
     {
       name: 'maxTokens',
       label: 'Max tokens',
@@ -215,6 +219,8 @@ const NO_CLI_STREAMING =
 
 const invokeModel = {
   id: 'InvokeModel',
+  tab: 'invoke',
+  variant: { api: 'invoke', delivery: 'complete' },
   title: 'InvokeModel',
   api: 'InvokeModel',
   summary: 'Send a model-specific JSON body to any Bedrock model and get its complete response back in one call.',
@@ -234,7 +240,7 @@ const invokeModel = {
     'Set Max tokens to 10 to see the response get cut off.',
     'Run the same call from the CLI tab and compare the response.json file with the Python output.',
   ],
-  fields: (ctx) => commonFields(ctx, { prompt: 'In two sentences, explain what Amazon Bedrock is and who it is for.' }),
+  fields: (ctx) => commonFields(ctx),
   python(ctx, p) {
     const family = modelFamily(p.modelId);
     return `${pySession(ctx, { client: { var: 'bedrock', service: 'bedrock-runtime' } })}
@@ -278,6 +284,8 @@ print(json.dumps({
 
 const invokeModelStream = {
   id: 'InvokeModelWithResponseStream',
+  tab: 'invoke',
+  variant: { api: 'invoke', delivery: 'stream' },
   title: 'InvokeModelWithResponseStream',
   api: 'InvokeModelWithResponseStream',
   summary: 'Same as InvokeModel, but the answer arrives in chunks while the model is still generating.',
@@ -295,11 +303,7 @@ const invokeModelStream = {
     'Compare `firstByteLatency` with `invocationLatency` in the metrics at the end.',
     'Raise Max tokens to 2000 and ask for a long essay to watch the text arrive progressively.',
   ],
-  fields: (ctx) =>
-    commonFields(ctx, {
-      prompt: 'Write a short, upbeat poem about cloud computing.',
-      extra: [showEventsField],
-    }),
+  fields: (ctx) => commonFields(ctx, { extra: [showEventsField] }),
   python(ctx, p) {
     const family = modelFamily(p.modelId);
     const loopBody = p.showEvents
@@ -339,6 +343,8 @@ print(json.dumps(metrics, indent=2))
 
 const converse = {
   id: 'Converse',
+  tab: 'invoke',
+  variant: { api: 'converse', delivery: 'complete' },
   title: 'Converse',
   api: 'Converse',
   summary: 'One consistent chat API for all text models: same request and response shape no matter which model you pick.',
@@ -358,7 +364,7 @@ const converse = {
     'Set Max tokens to 10 and watch `stopReason` become `max_tokens`.',
     'Clear the system prompt: the `system` argument disappears from the request.',
   ],
-  fields: (ctx) => commonFields(ctx, { prompt: 'In two sentences, explain what Amazon Bedrock is and who it is for.' }),
+  fields: (ctx) => commonFields(ctx),
   python(ctx, p) {
     return `${pySession(ctx, { client: { var: 'bedrock', service: 'bedrock-runtime' } })}
 ${pyVars(ctx, p)}
@@ -389,6 +395,8 @@ print(json.dumps(response, indent=2, default=str))
 
 const converseStream = {
   id: 'ConverseStream',
+  tab: 'invoke',
+  variant: { api: 'converse', delivery: 'stream' },
   title: 'ConverseStream',
   api: 'ConverseStream',
   summary: 'Converse, but streamed: the same unified request, with the reply delivered as a sequence of typed events.',
@@ -406,11 +414,7 @@ const converseStream = {
     'Count the `contentBlockDelta` events: each is a small piece of text.',
     'Compare with InvokeModelWithResponseStream: the same task needs a lot less parsing here.',
   ],
-  fields: (ctx) =>
-    commonFields(ctx, {
-      prompt: 'Write a short, upbeat poem about cloud computing.',
-      extra: [showEventsField],
-    }),
+  fields: (ctx) => commonFields(ctx, { extra: [showEventsField] }),
   python(ctx, p) {
     const loop = p.showEvents
       ? `for event in response["stream"]:
@@ -451,28 +455,159 @@ print(json.dumps({"stopReason": stop_reason, "metadata": metadata}, indent=2, de
 };
 
 /* -------------------------------------------------------------------------- */
+/* CountTokens: how many input tokens will this request use?                   */
+/* -------------------------------------------------------------------------- */
 
-export default {
-  id: 'bedrock-runtime',
-  name: 'Amazon Bedrock Runtime',
-  short: 'Bedrock Runtime',
-  description: 'Call foundation models: single responses, streamed responses, and the unified Converse API.',
-  docs: 'https://docs.aws.amazon.com/bedrock/latest/userguide/inference.html',
-  modelPresets: (ctx) => {
-    const p = inferenceProfilePrefix(ctx.region);
-    return [
-      { label: 'Amazon Nova Micro', id: `${p}amazon.nova-micro-v1:0` },
-      { label: 'Amazon Nova Lite', id: `${p}amazon.nova-lite-v1:0` },
-      { label: 'Amazon Nova Pro', id: `${p}amazon.nova-pro-v1:0` },
-      { label: 'Claude Haiku 4.5', id: `${p}anthropic.claude-haiku-4-5-20251001-v1:0` },
-      { label: 'Claude Sonnet 4.5', id: `${p}anthropic.claude-sonnet-4-5-20250929-v1:0` },
-      { label: 'Llama 3.3 70B Instruct', id: `${p}meta.llama3-3-70b-instruct-v1:0` },
-    ];
-  },
-  /** Used by the "Load my models" button. */
-  listModelsCli: [
-    ['bedrock', 'list-foundation-models', '--by-output-modality', 'TEXT', '--output', 'json'],
-    ['bedrock', 'list-inference-profiles', '--max-results', '1000', '--output', 'json'],
-  ],
-  operations: [converse, converseStream, invokeModel, invokeModelStream],
+/**
+ * CountTokens takes a plain *foundation model* ID (no us./apac./global. prefix) and only some models
+ * support it (Claude models, not Nova), so it gets its own model field with matching suggestions.
+ */
+const COUNT_MODELS = [
+  { label: 'Claude Haiku 4.5', id: 'anthropic.claude-haiku-4-5-20251001-v1:0' },
+  { label: 'Claude Sonnet 4.5', id: 'anthropic.claude-sonnet-4-5-20250929-v1:0' },
+];
+const tokenModelField = {
+  name: 'tokenModelId',
+  label: 'Model ID',
+  type: 'model',
+  supports: 'count-tokens', // the picker checks which of the account's models actually support this call
+  presets: COUNT_MODELS, // shown until that check finishes
+  default: COUNT_MODELS[0].id,
+  help: 'A plain foundation model ID (no us. / apac. / global. prefix). Only a few models support CountTokens: the picker checks which ones your account can use.',
 };
+/** Model + the same system / prompt inputs as the invoke calls; generation settings don't apply. */
+const tokenFields = (ctx) => [tokenModelField, ...commonFields(ctx).filter((f) => ['system', 'prompt'].includes(f.name))];
+/** The count calls reuse the invoke code builders, which read `modelId`. */
+const asCountParams = (p) => ({ ...p, modelId: p.tokenModelId });
+
+const COUNT_CONCEPTS = [
+  'CountTokens returns `inputTokens`: how many tokens this exact request would consume. Nothing is generated.',
+  'Every model tokenizes differently, so the same text gives different counts on different models.',
+  'The `input` is a tagged union: `converse` (messages + system) or `invokeModel` (the model\'s own request body). It must be a valid request for that model.',
+  'Use it to estimate cost (tokens × price), check a prompt fits the context window, and choose `max_tokens`.',
+  'It takes a plain **foundation model ID** (`anthropic.claude-haiku-4-5-20251001-v1:0`), not an inference profile ID (`apac.…`, `global.…`).',
+  'Not every model supports CountTokens (for example Amazon Nova does not). If you see "doesn\'t support counting tokens", pick a Claude model.',
+];
+const COUNT_TRY = [
+  'Count the same prompt with two different Claude models and compare.',
+  'Put a Nova model ID in the field to see the "doesn\'t support counting tokens" error.',
+  'Paste a long document into the prompt and watch the count grow.',
+  'Run Converse with the same input: its `usage.inputTokens` should match (or be very close).',
+];
+const COUNT_BASE = {
+  tab: 'tokens',
+  title: 'CountTokens',
+  api: 'CountTokens',
+  streaming: false,
+  iam: 'bedrock:CountTokens',
+  docs: `${DOCS}/API_runtime_CountTokens.html`,
+  cliDocs: `${CLI_DOCS}/count-tokens.html`,
+  concepts: COUNT_CONCEPTS,
+  tryThis: COUNT_TRY,
+  fields: tokenFields,
+};
+
+const countTokensConverse = {
+  ...COUNT_BASE,
+  id: 'CountTokensConverse',
+  variant: { api: 'converse' },
+  label: 'CountTokens · Converse input',
+  summary: 'Count the input tokens of a Converse-style request (system prompt + messages) before you send it.',
+  python(ctx, raw) {
+    const p = asCountParams(raw);
+    return `${pySession(ctx, { client: { var: 'bedrock', service: 'bedrock-runtime' } })}
+${pyVars(ctx, p, { generation: false })}
+
+response = bedrock.count_tokens(
+    modelId=MODEL_ID,
+    input={
+        "converse": {${p.system ? '\n            "system": [{"text": system_prompt}],' : ''}
+            "messages": [
+                {"role": "user", "content": [{"text": prompt}]},
+            ],
+        }
+    },
+)
+
+response.pop("ResponseMetadata", None)
+print(json.dumps(response, indent=2))
+`;
+  },
+  cli(ctx, raw) {
+    const p = asCountParams(raw);
+    const input = {
+      converse: {
+        ...(p.system ? { system: [{ text: p.system }] } : {}),
+        messages: [{ role: 'user', content: [{ text: p.prompt }] }],
+      },
+    };
+    return cliLines([
+      'aws bedrock-runtime count-tokens',
+      `--model-id ${shArg(p.modelId)}`,
+      `--input ${shJson(input)}`,
+      ...cliCommon(ctx),
+    ]);
+  },
+};
+
+const countTokensInvoke = {
+  ...COUNT_BASE,
+  id: 'CountTokensInvoke',
+  variant: { api: 'invoke' },
+  label: 'CountTokens · InvokeModel input',
+  summary: "Count the input tokens of a raw InvokeModel request body, in the model's own format.",
+  python(ctx, raw) {
+    const p = asCountParams(raw);
+    const family = modelFamily(p.modelId);
+    const gen = { ...p, maxTokens: 512, temperature: 0.5 }; // the body must be a complete, valid request
+    return `${pySession(ctx, { client: { var: 'bedrock', service: 'bedrock-runtime' } })}
+${pyVars(ctx, gen)}
+
+# The same body you would send to InvokeModel (${FAMILY_LABEL[family]}).
+${pyBody(family, gen)}
+
+response = bedrock.count_tokens(
+    modelId=MODEL_ID,
+    input={"invokeModel": {"body": json.dumps(body).encode("utf-8")}},
+)
+
+response.pop("ResponseMetadata", None)
+print(json.dumps(response, indent=2))
+`;
+  },
+  cli(ctx, raw) {
+    const p = asCountParams(raw);
+    const family = modelFamily(p.modelId);
+    const body = bodyObject(family, { ...p, maxTokens: 512, temperature: 0.5 });
+    // Inside a JSON argument a blob must be base64: this is the InvokeModel body, encoded.
+    const input = { invokeModel: { body: Buffer.from(JSON.stringify(body), 'utf8').toString('base64') } };
+    return cliLines([
+      'aws bedrock-runtime count-tokens',
+      `--model-id ${shArg(p.modelId)}`,
+      `--input ${shJson(input)}`,
+      ...cliCommon(ctx),
+    ]);
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+
+export const modelPresets = (ctx) => {
+  const p = inferenceProfilePrefix(ctx.region);
+  return [
+    { label: 'Amazon Nova Micro', id: `${p}amazon.nova-micro-v1:0` },
+    { label: 'Amazon Nova Lite', id: `${p}amazon.nova-lite-v1:0` },
+    { label: 'Amazon Nova Pro', id: `${p}amazon.nova-pro-v1:0` },
+    { label: 'Claude Haiku 4.5', id: `${p}anthropic.claude-haiku-4-5-20251001-v1:0` },
+    { label: 'Claude Sonnet 4.5', id: `${p}anthropic.claude-sonnet-4-5-20250929-v1:0` },
+    { label: 'Llama 3.3 70B Instruct', id: `${p}meta.llama3-3-70b-instruct-v1:0` },
+  ];
+};
+
+/** Used by the Model ID picker to list what the account can use. */
+export const listModelsCli = [
+  ['bedrock', 'list-foundation-models', '--by-output-modality', 'TEXT', '--output', 'json'],
+  ['bedrock', 'list-inference-profiles', '--max-results', '1000', '--output', 'json'],
+];
+
+export const runtimeOperations = [converse, converseStream, invokeModel, invokeModelStream, countTokensConverse, countTokensInvoke];

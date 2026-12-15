@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { ENV_PATH, ROOT, loadConfig } from './config.js';
@@ -16,6 +17,8 @@ import { describeServices, generate, getService, makeContext } from './services/
 const startupConfig = loadConfig();
 const PORT = startupConfig.port;
 const HOST = '127.0.0.1';
+const DEV = process.argv.includes('--dev'); // set by `npm run dev`: live reload for the browser
+const BOOT_ID = crypto.randomUUID(); // changes on every (re)start so open pages know the server restarted
 const TOKEN = crypto.randomUUID(); // proves a request comes from the page this server served
 
 const app = express();
@@ -48,7 +51,33 @@ const requireToken = (req, res, next) => {
 };
 
 app.use(express.json({ limit: '256kb' }));
-app.use(express.static(path.join(ROOT, 'public'), { etag: false, maxAge: 0 }));
+const PUBLIC_DIR = path.join(ROOT, 'public');
+app.use(express.static(PUBLIC_DIR, { etag: false, maxAge: 0 }));
+
+/* ---- Dev only: tell open pages to reload when the UI, .env or the server changes ---- */
+if (DEV) {
+  const clients = new Set();
+  app.get('/api/dev/reload', (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.write('retry: 500\n');
+    res.write(`data: ${JSON.stringify({ type: 'hello', bootId: BOOT_ID })}\n\n`);
+    clients.add(res);
+    res.on('close', () => clients.delete(res));
+  });
+  let timer;
+  const notify = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      for (const c of clients) c.write(`data: ${JSON.stringify({ type: 'reload' })}\n\n`);
+    }, 120);
+  };
+  try {
+    fs.watch(PUBLIC_DIR, { recursive: true }, notify);
+    fs.watch(ROOT, (_event, name) => name === '.env' && notify()); // editors replace files, so watch the folder
+  } catch (e) {
+    console.warn(`  live reload disabled: ${e.message}`);
+  }
+}
 
 /** Config + resolved region, shared by most handlers. */
 async function context() {
@@ -62,6 +91,8 @@ app.get('/api/bootstrap', async (_req, res) => {
   const { cfg, region, ctx } = await context();
   res.json({
     token: TOKEN,
+    dev: DEV,
+    bootId: BOOT_ID,
     config: {
       profile: cfg.profile ?? null,
       region,
@@ -174,6 +205,49 @@ app.get('/api/models/:serviceId', requireToken, async (req, res) => {
   res.json({ region, models });
 });
 
+/**
+ * Which of this account's models support a capability? Some calls (e.g. CountTokens) only work for a few
+ * models and there's no API that says which, so we try each candidate once with a tiny request.
+ * A service describes the probe in `capabilities` (see services/bedrock/index.js).
+ */
+app.get('/api/models/:serviceId/supports/:capability', requireToken, async (req, res) => {
+  const cap = getService(req.params.serviceId)?.capabilities?.[req.params.capability];
+  if (!cap) return res.status(404).json({ error: 'Unknown capability' });
+  const { cfg, region } = await context();
+  const env = childEnv({ ...cfg, region });
+  const common = ['--region', region, ...(cfg.profile ? ['--profile', cfg.profile] : [])];
+
+  const list = await capture('aws', ['bedrock', 'list-foundation-models', '--by-provider', cap.provider, '--output', 'json', ...common], { env, timeoutMs: 30000 });
+  if (!list.ok) {
+    const msg = (list.stderr || list.error?.message || 'Failed to list models').trim().split('\n').slice(-3).join('\n');
+    return res.status(502).json({ error: msg });
+  }
+  let candidates = [];
+  try {
+    // Include LEGACY models too: they are not recommended for new work but often still work, and a probe should test what works.
+    candidates = (JSON.parse(list.stdout).modelSummaries ?? []).filter((m) => m.modelLifecycle?.status !== 'EOL');
+  } catch {
+    /* handled below as an empty list */
+  }
+
+  const supported = [];
+  const errors = [];
+  let unsupported = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < candidates.length) {
+      const m = candidates[next++];
+      const r = await capture('aws', [...cap.probeArgs(m.modelId), ...common], { env, timeoutMs: 30000 });
+      if (r.ok) supported.push({ id: m.modelId, label: `${m.providerName} ${m.modelName}`, kind: 'model' });
+      else if (cap.unsupportedPattern.test(r.stderr)) unsupported++;
+      else errors.push({ id: m.modelId, message: r.stderr.trim().split('\n').pop() });
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker)); // a few at a time keeps us under throttling limits
+  supported.sort((a, b) => a.id.localeCompare(b.id));
+  res.json({ region, provider: cap.provider, checked: candidates.length, supported, unsupported, errors });
+});
+
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 const server = app.listen(PORT, HOST, () => {
@@ -183,6 +257,7 @@ const server = app.listen(PORT, HOST, () => {
   console.log(
     `  profile: ${startupConfig.profile ?? '(default credential chain)'}   region: ${startupConfig.region ?? '(from profile)'}`,
   );
+  if (DEV) console.log('  dev mode: the browser reloads itself when you edit public/, .env or server code');
   if (!startupConfig.hasEnvFile) console.log('  tip: copy .env.example to .env to set your profile and region');
   console.log('');
 });

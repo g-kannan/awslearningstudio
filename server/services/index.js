@@ -1,4 +1,4 @@
-import bedrockRuntime from './bedrock-runtime.js';
+import bedrock from './bedrock/index.js';
 import { inferenceProfilePrefix, normalizeParams } from './helpers.js';
 
 /**
@@ -7,7 +7,7 @@ import { inferenceProfilePrefix, normalizeParams } from './helpers.js';
  * each operation provides `fields(ctx)`, `python(ctx, params)` and
  * `cli(ctx, params)` (or `cli: null` plus a `cliNote`).
  */
-const SERVICES = [bedrockRuntime];
+const SERVICES = [bedrock];
 
 /** ctx = what code generators need to know about the environment. */
 export function makeContext(cfg, region) {
@@ -26,12 +26,17 @@ export function describeServices(ctx) {
     short: s.short ?? s.name,
     description: s.description,
     docs: s.docs,
+    tabs: s.tabs ?? null,
+    variants: s.variants ?? null,
     modelPresets: s.modelPresets?.(ctx) ?? [],
     operations: s.operations.map((op) => ({
       id: op.id,
       title: op.title,
       api: op.api,
       summary: op.summary,
+      tab: op.tab ?? null,
+      variant: op.variant ?? null,
+      label: op.label ?? op.title,
       streaming: !!op.streaming,
       iam: op.iam,
       docs: op.docs,
