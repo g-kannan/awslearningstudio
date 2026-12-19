@@ -165,6 +165,14 @@ function connectLiveReload(bootId) {
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent).filter(Boolean);
+  if (parts[0] === 'projects') {
+    state.svc = null;
+    state.session = null;
+    ui = {};
+    renderSidebar();
+    renderProjects(parts[1] === 'agentcore' ? 'agentcore' : 'rag');
+    return;
+  }
   const svc = state.services.find((s) => s.id === parts[0]) ?? null;
   state.svc = svc;
   ui = {};
@@ -258,12 +266,54 @@ function renderSidebar() {
   $('#sidebar').replaceChildren(
     h('nav', { 'aria-label': 'Pages' },
       h('div', { class: 'svc-title' }, 'Studio'),
-      link('#/', 'Home', !state.svc),
+      link('#/', 'Home', !state.svc && !location.hash.startsWith('#/projects')),
+      link('#/projects/rag', 'AgentCore & RAG projects', location.hash.startsWith('#/projects')),
       h('div', { class: 'svc-title' }, 'Services'),
       state.services.map((svc) => link(`#/${svc.id}`, svc.short, state.svc === svc)),
     ),
     h('p', { class: 'sidebar-note' }, 'More services plug in from ', h('code', {}, 'server/services/'), '.'),
   );
+}
+
+function renderProjects(tab) {
+  const step = (text) => h('li', {}, rich(text));
+  const code = (text) => h('pre', { class: 'console' }, text);
+  const rag = [
+    h('h2', {}, 'PDF RAG ingestion'),
+    h('p', {}, 'PDF in S3 → Lambda → Titan v2 embeddings → S3 Vectors. The AgentCore agent searches the same vector index to answer questions.'),
+    h('ol', {},
+      step('From the `rag` directory, run `python ingestion/embed/build.py` to create the Lambda zip.'),
+      step('Create a Python 3.13 Lambda with handler `lambda_function.lambda_handler`; upload `ingestion/embed/dist/embed.zip`.'),
+      step('Set memory to 1024 MB and timeout to 5 minutes. Set `VECTOR_BUCKET` and `VECTOR_INDEX` to your vector bucket and index.'),
+      step('Edit bucket names in `ingestion/embed/iam-policy.json` as needed and add it to the execution role.'),
+      step('Invoke with an S3 bucket and PDF key, or configure an S3 object-created trigger for `.pdf` files.'),
+    ),
+    code('{ "bucket": "your-pdf-bucket", "key": "path/document.pdf" }'),
+    h('p', {}, 'The vector bucket must exist. Let the Lambda create the index so chunk text is configured as non-filterable metadata. Use the same bucket and index in the agent configuration.'),
+    h('h3', {}, 'Chunking and limits'),
+    h('p', {}, rich('Set `CHUNK_STRATEGY` to `fixed` (default), `hierarchical`, or `semantic`. Semantic chunking makes extra embedding calls; `SEMANTIC_SIMILARITY` defaults to 0.7. Use a separate index for each strategy.')),
+    h('p', {}, 'Only text PDFs are supported; scanned PDFs need OCR. Re-ingestion can leave old chunks behind, so use a new index when a document shrinks or a strategy changes.'),
+  ];
+  const agent = [
+    h('h2', {}, 'AgentCore runtime'),
+    h('p', {}, rich('The Strands agent in `rag/app/agent` searches S3 Vectors and returns an answer. Configure `VECTOR_BUCKET`, `VECTOR_INDEX`, and optionally `BEDROCK_MODEL_ID` in `rag/agentcore/agentcore.json`.')),
+    h('ol', {},
+      step('Install Node.js 20.12+ and a recent `uv`. Configure AWS credentials and a region.'),
+      step('Edit bucket names in `app/agent/iam-policy.json` if needed, and ensure the agent uses the same vector bucket and index as ingestion.'),
+      step('From the repository root, install the AgentCore CLI and change to the `rag` directory.'),
+      step('Run locally with `agentcore dev`, or deploy with `agentcore deploy` and invoke the runtime.'),
+    ),
+    code('npm install -g @aws/agentcore\ncd rag\nagentcore dev\n# Or deploy and invoke:\nagentcore deploy\nagentcore invoke --runtime agent --payload \'{"prompt": "How do I protect against prompt injection?"}\''),
+    h('p', {}, 'Deployment creates AWS resources and may incur charges. Callers need AWS credentials for the AWS_IAM authorizer. Each question is independent, and citations use PDF page positions.'),
+  ];
+  $('#main').replaceChildren(
+    h('div', { class: 'svc-head' }, h('h1', {}, 'AgentCore & RAG projects'), h('p', {}, 'Setup and run instructions for the PDF RAG project.')),
+    h('nav', { class: 'op-tabs', 'aria-label': 'Project instructions' },
+      ['rag', 'agentcore'].map((id) => h('a', { class: `op-tab${tab === id ? ' active' : ''}`, href: `#/projects/${id}`, 'aria-current': tab === id ? 'page' : null }, id === 'rag' ? 'RAG ingestion' : 'AgentCore runtime')),
+    ),
+    h('section', { class: 'card card-b project-instructions' }, tab === 'rag' ? rag : agent),
+  );
+  $('#main').scrollTop = 0;
 }
 
 function renderHome() {

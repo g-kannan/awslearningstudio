@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::kb-bedrock-nalan/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:*::foundation-model/amazon.titan-embed-text-v2:0"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3vectors:CreateIndex", "s3vectors:PutVectors"],
+      "Resource": "arn:aws:s3vectors:*:*:bucket/agentcore-vector/index/*"
+    }
+  ]
+}

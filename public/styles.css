@@ -284,6 +284,11 @@ a.op-btn { text-decoration: none; }
 .home-card p { margin: 6px 0 10px; }
 .home-card .chip { cursor: default; }
 .open-link { display: inline-block; margin-top: 12px; color: var(--accent); font-weight: 600; }
+.project-instructions { margin-top: 16px; max-width: 900px; }
+.project-instructions h2, .project-instructions h3 { margin: 14px 0 8px; }
+.project-instructions p, .project-instructions ol, .project-instructions pre { margin: 10px 0; }
+.project-instructions ol { padding-left: 22px; }
+.project-instructions li { margin: 6px 0; }
 
 /* ---------- single-page call screen ---------- */
 .call { margin-bottom: 16px; }

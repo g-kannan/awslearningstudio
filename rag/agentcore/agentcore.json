@@ -1,0 +1,42 @@
+{
+  "name": "rag",
+  "version": 2,
+  "managedBy": "CDK",
+  "runtimes": [
+    {
+      "name": "agent",
+      "build": "CodeZip",
+      "entrypoint": "main.py",
+      "codeLocation": "app/agent",
+      "runtimeVersion": "PYTHON_3_14",
+      "envVars": [
+        {
+          "name": "VECTOR_BUCKET",
+          "value": "agentcore-vector"
+        },
+        {
+          "name": "VECTOR_INDEX",
+          "value": "rag-index"
+        },
+        {
+          "name": "BEDROCK_MODEL_ID",
+          "value": "apac.amazon.nova-micro-v1:0"
+        }
+      ],
+      "protocol": "HTTP",
+      "additionalPolicies": [
+        "iam-policy.json"
+      ],
+      "authorizerType": "AWS_IAM"
+    }
+  ],
+  "memories": [],
+  "knowledgeBases": [],
+  "credentials": [],
+  "evaluators": [],
+  "onlineEvalConfigs": [],
+  "agentCoreGateways": [],
+  "policyEngines": [],
+  "configBundles": [],
+  "harnesses": []
+}
