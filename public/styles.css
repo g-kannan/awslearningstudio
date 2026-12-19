@@ -147,6 +147,12 @@ a { color: var(--accent); }
 .chip:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 .sidebar-note { font-size: 12px; color: var(--muted); padding: 14px 10px 0; border-top: 1px solid var(--border); margin-top: 16px; }
 
+/* ---------- visual guides ---------- */
+.guide-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 14px; }
+.guide-toolbar .guide-tabs { flex: 1; flex-wrap: wrap; margin-bottom: 0; }
+.guide-open { flex: none; font-size: 12.5px; white-space: nowrap; }
+.guide-frame { display: block; width: 100%; height: 800px; border: 1px solid var(--border); border-radius: var(--radius); background: #f5f7f8; }
+
 /* ---------- op header ---------- */
 .op-head { margin-bottom: 16px; }
 .op-head h1 { font-size: 22px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

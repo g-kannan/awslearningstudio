@@ -52,7 +52,9 @@ const requireToken = (req, res, next) => {
 
 app.use(express.json({ limit: '256kb' }));
 const PUBLIC_DIR = path.join(ROOT, 'public');
+const GUIDES_DIR = path.join(ROOT, 'visual-guides', 'aip-c01');
 app.use(express.static(PUBLIC_DIR, { etag: false, maxAge: 0 }));
+app.use('/visual-guides/aip-c01', express.static(GUIDES_DIR, { etag: false, maxAge: 0, index: false }));
 
 /* ---- Dev only: tell open pages to reload when the UI, .env or the server changes ---- */
 if (DEV) {
@@ -73,6 +75,7 @@ if (DEV) {
   };
   try {
     fs.watch(PUBLIC_DIR, { recursive: true }, notify);
+    if (fs.existsSync(GUIDES_DIR)) fs.watch(GUIDES_DIR, { recursive: true }, notify);
     fs.watch(ROOT, (_event, name) => name === '.env' && notify()); // editors replace files, so watch the folder
   } catch (e) {
     console.warn(`  live reload disabled: ${e.message}`);

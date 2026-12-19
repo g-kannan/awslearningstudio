@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chunking strategies | AIP-C01</title>
+<style>
+:root {color-scheme:light;--ink:#152936;--muted:#526674;--line:#dce5ea;--paper:#fff;--accent:#176a63;--soft:#eff7f5;--a:#dcecfb;--b:#fff0c7;--c:#e0f2dd}
+*{box-sizing:border-box}body{margin:0;background:#f5f7f8;color:var(--ink);font:15px/1.55 system-ui,-apple-system,sans-serif}main{max-width:1160px;margin:auto;padding:32px clamp(15px,4vw,48px) 48px}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;line-height:1.12}h2{font-size:22px;letter-spacing:-.02em}h3{font-size:19px;line-height:1.3}p{color:var(--muted)}button,select{font:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #e69b29;outline-offset:3px}a{color:var(--accent)}.eyebrow{font-size:12px;font-weight:750;letter-spacing:.09em;color:var(--accent);text-transform:uppercase;margin-bottom:8px}.intro{max-width:75ch;margin-top:10px}.section{margin-top:30px}.pipeline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:15px}.step{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 14px;font-size:13px;font-weight:650}.step.highlight{background:#ffedbf;border-color:#e1ad52}.arrow{color:var(--muted);font-weight:bold}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.switch,.tabs{display:flex;gap:5px;flex-wrap:wrap}.switch button,.tabs button{border:1px solid var(--line);background:white;color:var(--ink);border-radius:7px;padding:8px 12px;font-weight:650;font-size:13px}.switch button[aria-pressed=true],.tabs button[aria-selected=true]{background:var(--accent);color:white;border-color:var(--accent)}.tabs{margin:12px 0}.source{padding:16px;background:#fff;border:1px solid var(--line);border-radius:12px;margin:10px 0 16px}.source-caption{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px}.segments{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}.segment{padding:7px 1px;border-radius:4px;text-align:center;font-size:12px;font-weight:700;min-width:0}.t0{background:var(--a)}.t1{background:var(--b)}.t2{background:var(--c)}.legend{display:flex;gap:15px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}.legend span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;background:var(--legend)}.selectors{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.selectors label{font-size:12px;font-weight:750;color:var(--muted)}select{display:block;width:100%;margin-top:5px;border:1px solid var(--line);border-radius:7px;padding:10px;background:#fff;color:var(--ink)}.panels{display:grid;gap:14px}.panels.compare{grid-template-columns:repeat(2,minmax(0,1fr))}.card{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.card .description{margin-top:7px}.diagram{margin:18px 0;padding:13px 0;border-block:1px solid var(--line)}.row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin:4px 0;min-height:38px}.chunk{display:flex;padding:4px;border:1.5px solid #557180;border-radius:6px;gap:2px;min-width:0;position:relative;background:#f8fafb}.chunk .segment{flex:1;font-size:10px;padding:4px 0;min-width:0}.chunk.selected{border:2px solid var(--accent);box-shadow:0 0 0 2px #d2eae4}.chunk.overlap .segment:first-child{outline:1px dashed #a96700}.chunk.overlap-right .segment:last-child{outline:1px dashed #a96700}.diagram-note{font-size:12px;color:var(--muted);margin-top:8px}.details{display:grid;gap:10px;margin:0}.details>div{display:grid;grid-template-columns:minmax(90px,110px) 1fr;gap:12px}.details dt{font-weight:750;font-size:12px;color:var(--muted)}.details dd{margin:0;font-size:14px}.callout{background:var(--soft);border-left:3px solid var(--accent);padding:10px 12px;border-radius:4px;font-size:13px;margin-top:15px}.matrix-wrap{overflow:auto;background:white;border:1px solid var(--line);border-radius:12px;margin-top:12px}table{width:100%;border-collapse:collapse;text-align:left;min-width:700px;font-size:13px}th,td{padding:13px 15px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#edf2f4;color:var(--ink);font-size:12px}tr:last-child td{border:0}.table-link{background:none;border:0;padding:0;color:var(--accent);font-weight:750;text-align:left}.quiz{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}details{background:white;border:1px solid var(--line);border-radius:9px;padding:12px 14px}summary{cursor:pointer;font-weight:650}details p{margin-top:8px;font-size:14px}.sources{display:flex;gap:12px 20px;flex-wrap:wrap;margin-top:12px;font-size:13px}.muted{color:var(--muted);font-size:13px}[hidden]{display:none!important}@media(max-width:690px){.panels.compare,.quiz{grid-template-columns:1fr}.card{padding:15px}.details>div{grid-template-columns:92px 1fr}.chunk{padding:2px}.chunk .segment{font-size:9px}}@media print{body{background:white}main{padding:0}.switch,.tabs,.selectors{display:none}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">AWS Certified Generative AI Developer – Professional · AIP-C01</div>
+<h1>Chunking strategies</h1>
+<p class="intro">Compare how Amazon Bedrock splits documents before embedding, and choose the best strategy for retrieval, context and ingestion cost. Domain 1 · Skill 1.5.1</p>
+<div class="pipeline" aria-label="RAG ingestion and retrieval flow">
+<span class="step">Document</span><span class="arrow">→</span><span class="step">Parse</span><span class="arrow">→</span><span class="step highlight">Chunk</span><span class="arrow">→</span><span class="step">Embed</span><span class="arrow">→</span><span class="step">Vector index</span><span class="arrow">→</span><span class="step">Retrieve + generate</span>
+</div>
+</header>
+<section class="section" aria-labelledby="compare-title">
+<div class="toolbar"><h2 id="compare-title">Explore strategies</h2><div class="switch" aria-label="Display mode"><button id="single-mode" aria-pressed="true">One strategy</button><button id="compare-mode" aria-pressed="false">Compare two</button></div></div>
+<div class="source"><div class="source-caption">SAME SOURCE DOCUMENT · each block represents a small piece of text</div><div id="source" class="segments"></div><div class="legend"><span style="--legend:var(--a)">Accounts</span><span style="--legend:var(--b)">Billing</span><span style="--legend:var(--c)">Security</span></div></div>
+<div id="tabs" class="tabs" role="tablist" aria-label="Chunking strategy"></div>
+<div id="selectors" class="selectors" hidden><label>Left strategy<select id="left"></select></label><label>Right strategy<select id="right"></select></label></div>
+<div id="panels" class="panels" aria-live="polite"></div>
+<p class="muted" style="margin-top:9px">Illustrative boundaries. Actual output depends on token settings, parsing and sentence boundaries.</p>
+</section>
+<section class="section">
+<h2>Comparison at a glance</h2>
+<div class="matrix-wrap"><table><thead><tr><th>Strategy</th><th>Boundary rule</th><th>Best exam clue</th><th>Trade-off</th></tr></thead><tbody id="matrix"></tbody></table></div>
+</section>
+<section class="section">
+<h2>How tuning affects retrieval</h2>
+<div class="matrix-wrap"><table><thead><tr><th>Change</th><th>Retrieval and cost effect</th></tr></thead><tbody>
+<tr><td>Smaller chunks</td><td>More precise matches, less context per match and more fragments.</td></tr>
+<tr><td>Larger chunks</td><td>More surrounding context, potentially more noise and prompt tokens.</td></tr>
+<tr><td>More overlap</td><td>Preserves continuity, increases duplicate text and embedding work.</td></tr>
+<tr><td>Higher semantic breakpoint percentile</td><td>Fewer topic splits, generally larger chunks.</td></tr>
+<tr><td>Larger semantic buffer</td><td>Considers more neighboring sentences when finding boundaries.</td></tr>
+</tbody></table></div>
+</section>
+<section class="section"><h2>Exam practice</h2><p>Choose the strategy mentally, then reveal the answer.</p><div class="quiz" id="quiz"></div></section>
+<section class="section"><h2>Bedrock details to remember</h2><div class="card" style="margin-top:12px"><ul style="margin:0;padding-left:20px">
+<li>Changing a connected data source's chunking strategy requires a new data source and ingestion.</li>
+<li>Fixed-size uses percentage overlap. Hierarchical uses absolute token overlap.</li>
+<li>Hierarchical child hits can collapse into one parent result.</li>
+<li>Semantic chunking is supported in customer-managed knowledge bases. Managed Knowledge Bases currently exclude it.</li>
+<li>Native multimodal embeddings have their own segmentation behavior.</li>
+</ul></div></section>
+<footer class="section"><h2>References</h2><div class="sources"><a href="https://docs.aws.amazon.com/pdfs/aws-certification/latest/ai-professional-01/ai-professional-01.pdf" target="_blank" rel="noopener">AIP-C01 exam guide</a><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-chunking.html" target="_blank" rel="noopener">Bedrock chunking</a><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-customize-ingestion.html" target="_blank" rel="noopener">Ingestion configuration</a><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-managed-customize-ingestion.html" target="_blank" rel="noopener">Managed KB options</a></div></footer>
+</main>
+<script>
+const tokens=['A1','A2','A3','A4','B1','B2','C1','C2','C3','C4'];
+const strategies=[
+ {name:'Default',rule:'Approx. 300 tokens, respecting sentence boundaries',description:'Bedrock supplies a standard baseline when you omit chunking configuration.',rows:[[[0,3],[3,6],[6,9],[9,10]]],note:'Similar-sized chunks can mix adjacent subjects.',best:'Quick baseline for general documents',trade:'Limited size control',config:'Omit chunking configuration.',question:'Establish a baseline without configuring segmentation parameters.',answer:'Default provides standard chunking.'},
+ {name:'Fixed-size',rule:'Configured token cap and percentage overlap',description:'Predictable token windows with shared text at adjacent boundaries.',rows:[[[0,4,'overlap-right']],[[3,7,'overlap overlap-right']],[[6,10,'overlap']]],note:'Dashed blocks are repeated at adjacent boundaries (A4 and C1).',best:'Predictable ingestion, cost-sensitive workloads',trade:'A subject may span multiple chunks; overlap duplicates text',config:'FIXED_SIZE · maxTokens, overlapPercentage',question:'Process uniformly formatted documents with explicit chunk size and overlap.',answer:'Fixed-size gives you direct control over both settings.'},
+ {name:'Semantic',rule:'Meaning changes between sentences',description:'Groups related sentences together, so chunks vary in length according to topic.',rows:[[[0,4],[4,6],[6,10]]],note:'Accounts, Billing and Security become separate chunks.',best:'Long reports and topic shifts',trade:'Additional model processing and ingestion cost',config:'SEMANTIC · maxTokens, bufferSize, breakpointPercentileThreshold',question:'Split a research report when its subject changes.',answer:'Semantic chunking detects meaningful topic boundaries.'},
+ {name:'Hierarchical',rule:'Small children nested inside large parents',description:'Search small child chunks for precision. Return their larger parent to provide supporting context.',rows:[[[0,4,'selected'],[4,6],[6,10]],[[0,2],[2,4,'selected'],[4,6],[6,8],[8,10]]],note:'A child match (A3–A4) returns its parent (A1–A4). Top row: parents. Bottom row: children.',best:'Manuals, policies, precise matches with surrounding context',trade:'Larger parent context may consume more prompt tokens',config:'HIERARCHICAL · parent and child maxTokens, overlapTokens',question:'Retrieve a specific error code along with its complete troubleshooting procedure.',answer:'Hierarchical chunking matches a child and supplies parent context.'},
+ {name:'No chunking',rule:'One source file becomes one chunk',description:'Preserves the entire file as the unit of retrieval when records are already short and pre-segmented.',rows:[[[0,10]]],note:'The entire document is indexed as one chunk.',best:'Pre-segmented FAQs and short records',trade:'Long files dilute relevance and may exceed model limits',config:'NONE',question:'Each individual FAQ is already saved as a separate short file.',answer:'No chunking preserves the intended retrieval unit.'},
+ {name:'Custom Lambda',rule:'Application-defined boundaries and metadata',description:'Use a transformation function to implement domain-specific segmentation or enrich chunks with metadata.',rows:[[[0,2],[2,4],[4,6],[6,10]]],note:'Example custom rule: split Accounts into two clauses, preserve Billing and Security.',best:'Policy clauses, business IDs, custom metadata',trade:'Additional implementation and maintenance',config:'customTransformationConfiguration · POST_CHUNKING; optionally use NONE',question:'Keep a business policy clause intact and attach its policy ID as chunk metadata.',answer:'Custom Lambda supports domain-specific rules and metadata.'}
+];
+const byId=id=>document.getElementById(id);
+const token=(value)=>'<span class="segment t'+(value[0]==='A'?0:value[0]==='B'?1:2)+'">'+value+'</span>';
+byId('source').innerHTML=tokens.map(token).join('');
+let mode='single',selected=0;
+const tabs=byId('tabs'),panels=byId('panels'),left=byId('left'),right=byId('right');
+strategies.forEach((strategy,i)=>{
+ const tab=document.createElement('button');tab.type='button';tab.role='tab';tab.textContent=strategy.name;tab.id='tab-'+i;tab.setAttribute('aria-controls','panels');
+ tab.onclick=()=>{selected=i;render();};
+ tab.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();selected=event.key==='Home'?0:event.key==='End'?strategies.length-1:(selected+(event.key==='ArrowRight'?1:-1)+strategies.length)%strategies.length;render();tabs.children[selected].focus();};
+ tabs.append(tab);
+ for(const select of [left,right])select.add(new Option(strategy.name,i));
+ const row=document.createElement('tr');
+ row.innerHTML='<td><button class="table-link">'+strategy.name+'</button></td><td>'+strategy.rule+'</td><td>'+strategy.best+'</td><td>'+strategy.trade+'</td>';
+ row.querySelector('button').onclick=()=>{selected=i;setMode('single');byId('compare-title').scrollIntoView({behavior:'smooth'});};
+ byId('matrix').append(row);
+ const question=document.createElement('details');question.innerHTML='<summary>'+strategy.question+'</summary><p><strong>'+strategy.name+'</strong> — '+strategy.answer+'</p>';byId('quiz').append(question);
+});
+left.value='1';right.value='3';
+function diagram(strategy){return strategy.rows.map(row=>'<div class="row">'+row.map(([start,end,classes=''])=>'<div class="chunk '+classes+'" style="grid-column:'+(start+1)+' / '+(end+1)+'">'+tokens.slice(start,end).map(token).join('')+'</div>').join('')+'</div>').join('');}
+function card(i){const s=strategies[i];return '<article class="card"><h3>'+s.name+'</h3><p class="description">'+s.description+'</p><div class="diagram" aria-label="'+s.note+'">'+diagram(s)+'<p class="diagram-note">'+s.note+'</p></div><dl class="details"><div><dt>Best for</dt><dd>'+s.best+'</dd></div><div><dt>Trade-off</dt><dd>'+s.trade+'</dd></div><div><dt>Configuration</dt><dd>'+s.config+'</dd></div></dl><div class="callout"><strong>Exam clue</strong> · '+s.question+'</div></article>';}
+function render(){const comparing=mode==='compare';tabs.hidden=comparing;byId('selectors').hidden=!comparing;panels.classList.toggle('compare',comparing);panels.setAttribute('role',comparing?'region':'tabpanel');if(comparing){panels.removeAttribute('aria-labelledby');panels.setAttribute('aria-label','Strategy comparison');}else{panels.setAttribute('aria-labelledby','tab-'+selected);panels.removeAttribute('aria-label');}
+ Array.from(tabs.children).forEach((tab,i)=>{tab.setAttribute('aria-selected',i===selected?'true':'false');tab.tabIndex=i===selected?0:-1;});
+ panels.innerHTML=comparing?card(Number(left.value))+card(Number(right.value)):card(selected);
+}
+function setMode(value){mode=value;byId('single-mode').setAttribute('aria-pressed',mode==='single');byId('compare-mode').setAttribute('aria-pressed',mode==='compare');if(mode==='compare'){left.value=selected;right.value=(selected+1)%strategies.length;}render();}
+byId('single-mode').onclick=()=>setMode('single');byId('compare-mode').onclick=()=>setMode('compare');left.onchange=right.onchange=render;render();
+</script>
+</body>
+</html>

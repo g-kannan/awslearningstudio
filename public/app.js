@@ -3,6 +3,7 @@
  * Pages are hash routes:  #/                      home
  *                         #/<service>             a service page
  *                         #/<service>/<operation> the same page with that call selected
+ *                         #/guides/<topic>        interactive certification guide
  *
  * A service page is ONE screen: switches choose which API call to make (for Bedrock:
  * API x Response -> Converse / ConverseStream / InvokeModel / InvokeModelWithResponseStream),
@@ -144,9 +145,13 @@ async function boot() {
   if (data.dev) connectLiveReload(data.bootId);
   window.addEventListener('hashchange', route);
   if (!location.hash || location.hash === '#') {
-    const last = store.get('lastService', '');
-    const svc = state.services.find((s) => s.id === last) ?? state.services[0];
-    if (svc) history.replaceState(null, '', `#/${svc.id}`);
+    if (store.get('lastService', '') === 'guides') {
+      history.replaceState(null, '', '#/guides');
+    } else {
+      const last = store.get('lastService', '');
+      const svc = state.services.find((s) => s.id === last) ?? state.services[0];
+      if (svc) history.replaceState(null, '', `#/${svc.id}`);
+    }
   }
   route();
   checkStatus();
@@ -165,6 +170,20 @@ function connectLiveReload(bootId) {
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent).filter(Boolean);
+  if (parts[0] === 'guides') {
+    state.svc = null;
+    state.session = null;
+    ui = {};
+    const guide = visualGuides.find((item) => item.id === parts[1])
+      ?? visualGuides.find((item) => item.id === store.get('lastGuide', ''))
+      ?? visualGuides[0];
+    if (parts[1] !== guide.id) history.replaceState(null, '', `#/guides/${guide.id}`);
+    store.set('lastGuide', guide.id);
+    store.set('lastService', 'guides');
+    renderSidebar();
+    renderVisualGuides(guide);
+    return;
+  }
   if (parts[0] === 'projects') {
     state.svc = null;
     state.session = null;
@@ -266,13 +285,61 @@ function renderSidebar() {
   $('#sidebar').replaceChildren(
     h('nav', { 'aria-label': 'Pages' },
       h('div', { class: 'svc-title' }, 'Studio'),
-      link('#/', 'Home', !state.svc && !location.hash.startsWith('#/projects')),
+      link('#/', 'Home', !state.svc && !location.hash.startsWith('#/projects') && !location.hash.startsWith('#/guides')),
       link('#/projects/rag', 'AgentCore & RAG projects', location.hash.startsWith('#/projects')),
+      link('#/guides', 'Visual Guides', location.hash.startsWith('#/guides')),
       h('div', { class: 'svc-title' }, 'Services'),
       state.services.map((svc) => link(`#/${svc.id}`, svc.short, state.svc === svc)),
     ),
     h('p', { class: 'sidebar-note' }, 'More services plug in from ', h('code', {}, 'server/services/'), '.'),
   );
+}
+
+const visualGuides = [
+  { id: 'chunking-strategies', label: 'Chunking strategies' },
+  { id: 'inference-parameters', label: 'Inference parameters' },
+  { id: 'converse-vs-invoke', label: 'Converse vs InvokeModel' },
+  { id: 'iam-policies-and-scp', label: 'IAM & SCP' },
+  { id: 'bedrock-guardrails', label: 'Bedrock Guardrails' },
+  { id: 'nova-models', label: 'Amazon Nova & Titan' },
+  { id: 'cognito-vs-identity-center', label: 'Cognito vs Identity Center' },
+];
+
+function renderVisualGuides(guide) {
+  const url = `/visual-guides/aip-c01/${guide.id}.html`;
+  const frame = h('iframe', { class: 'guide-frame', src: url, title: guide.label });
+  let observer;
+  frame.addEventListener('load', () => {
+    observer?.disconnect();
+    const doc = frame.contentDocument;
+    const content = doc?.querySelector('main');
+    if (!content) return;
+    const embeddedNav = content.querySelector(':scope > nav');
+    if (embeddedNav) embeddedNav.hidden = true;
+    for (const link of content.querySelectorAll('a[href]')) {
+      if (link.origin !== location.origin) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      }
+    }
+    const resize = () => {
+      if (!frame.isConnected) { observer?.disconnect(); return; }
+      frame.style.height = `${Math.ceil(content.getBoundingClientRect().height)}px`;
+    };
+    observer = new ResizeObserver(resize);
+    observer.observe(content);
+    resize();
+  });
+  $('#main').replaceChildren(
+    h('div', { class: 'svc-head' }, h('h1', {}, 'Visual Guides'),
+      h('p', {}, 'Interactive comparisons for AWS Certified Generative AI Developer – Professional (AIP-C01).')),
+    h('div', { class: 'guide-toolbar' },
+      h('nav', { class: 'op-tabs guide-tabs', 'aria-label': 'Visual guide topics' }, visualGuides.map((item) =>
+        h('a', { class: `op-tab${guide === item ? ' active' : ''}`, href: `#/guides/${item.id}`, 'aria-current': guide === item ? 'page' : null }, item.label))),
+      h('a', { class: 'guide-open', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open standalone ↗')),
+    frame,
+  );
+  $('#main').scrollTop = 0;
 }
 
 function renderProjects(tab) {
@@ -323,6 +390,10 @@ function renderHome() {
       h('p', {}, 'Learn AWS services by running real calls with your own AWS CLI credentials. Pick a service, tweak the parameters, run it, and read the result right here. The Python (boto3) and AWS CLI code is one click away when you want it.'),
     ),
     h('div', { class: 'home-grid' },
+      h('a', { class: 'card home-card', href: '#/guides' },
+        h('strong', {}, 'Visual Guides'),
+        h('p', { class: 'muted' }, 'Explore interactive AIP-C01 comparisons, examples and exam practice.'),
+        h('span', { class: 'open-link' }, 'Open →')),
       state.services.map((svc) =>
         h('a', { class: 'card home-card', href: `#/${svc.id}` },
           h('strong', {}, svc.name),
@@ -508,7 +579,10 @@ function renderServicePage() {
     h('div', { class: 'svc-head' },
       h('h1', {}, svc.name),
       h('p', {}, svc.description),
-      h('div', { class: 'op-links' }, h('a', { href: svc.docs, target: '_blank', rel: 'noreferrer' }, `${svc.short} guide ↗`)),
+      h('div', { class: 'op-links' },
+        h('a', { href: svc.docs, target: '_blank', rel: 'noreferrer' }, `${svc.short} guide ↗`),
+        svc.id === 'bedrock' ? h('a', { href: '/bedrock-iam-policy.json', target: '_blank', rel: 'noreferrer' }, 'IAM policy (JSON) ↗') : null,
+      ),
     ),
     ui.content,
   );
