@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AWS Learning Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#121a2a" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="/favicon.svg" alt="" width="28" height="28" />
+        <span class="brand-name">AWS Learning Studio</span>
+      </div>
+      <div class="pills" id="pills" aria-live="polite"></div>
+      <div class="currency" id="currency">
+        <label for="cur">Prices in</label>
+        <select id="cur" title="Currency for the cost hints (list prices are in USD)">
+          <option value="INR">₹ INR</option>
+          <option value="USD">$ USD</option>
+        </select>
+        <label class="rate" id="rate-wrap" for="rate" title="Exchange rate used for the conversion. Edit it to match today's rate.">
+          US$1 = ₹
+          <input id="rate" type="number" min="0.01" step="0.5" value="92" inputmode="decimal" aria-label="Rupees per US dollar" />
+        </label>
+      </div>
+      <button class="btn ghost small" id="recheck" title="Re-check CLI, Python and credentials">Re-check</button>
+    </header>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <div class="shell">
+      <aside class="sidebar" id="sidebar" aria-label="Services and operations"></aside>
+      <main class="main" id="main">
+        <p class="muted pad">Loading…</p>
+      </main>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
