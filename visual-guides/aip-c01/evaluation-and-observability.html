@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluation, observability and release checks | AIP-C01</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>Evaluation, observability and release checks</h1>
+    <p class="intro">Start with the artifact you need to judge. Search results, generated answers, live requests and API audit events answer different questions.</p>
+  </header>
+<section>
+  <h2>Evaluate the same query at each stage</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Evaluate retrieval</h3><ol class="visual-steps"><li><strong>Input</strong><span>Question + reference facts</span></li><li><strong>Measure</strong><span>Retrieved passages → coverage and relevance</span></li><li><strong>Output</strong><span>Evidence of missing or irrelevant context</span></li></ol></article>
+<article class="visual-card"><h3>Evaluate generation</h3><ol class="visual-steps"><li><strong>Input</strong><span>Question + passages + model answer</span></li><li><strong>Measure</strong><span>Faithfulness, completeness and rules</span></li><li><strong>Output</strong><span>Scores and release-gate results</span></li></ol></article>
+<article class="visual-card"><h3>Observe production</h3><ol class="visual-steps"><li><strong>Input</strong><span>Live model and agent calls</span></li><li><strong>Measure</strong><span>Metrics, logs and trace spans</span></li><li><strong>Output</strong><span>Latency trends and investigation details</span></li></ol></article>
+  </div>
+  <p>Ask “What are the weekend on-call hours and the escalation number?” The approved source says “Saturday and Sunday, 08:00–18:00. Call extension 204.”</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">What you see</th><th scope="col">Measure</th><th scope="col">Why</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Passages include the hours but omit extension 204.</th><td>Retrieve-only context coverage.</td><td>Compare passages against reference facts. Context relevance can still be high if a partial passage is on topic.</td></tr>
+      <tr><th scope="row">Passages contain both facts, but the answer gives extension 240.</th><td>Generated-answer faithfulness.</td><td>Compare claims to the passages. Correctness can assess the answer against a reference where appropriate.</td></tr>
+      <tr><th scope="row">Passages contain both facts, but the answer omits the hours.</th><td>Generated-answer completeness.</td><td>Check which required facts actually reached the answer. Retrieval coverage can already be adequate.</td></tr>
+      <tr><th scope="row">Both facts are accurate, but the wording sounds brusque.</th><td>Human evaluation with a style rubric.</td><td>Use reviewers and a consistent scale for subjective brand or tone preferences.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Use a Bedrock retrieve-and-generate evaluation for end-to-end responses. For your own RAG system, supply its responses and supporting retrieval data in the documented input format. Use a model judge for scalable qualitative scoring and a deterministic check for schemas, policy limits and exact required fields.</p>
+</section>
+<section>
+  <h2>Observe the right layer</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Question</th><th scope="col">Signal</th><th scope="col">Example</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">How often is inference throttled?</th><td>CloudWatch Runtime metrics.</td><td>Use <code>AWS/Bedrock</code> <code>InvocationThrottles</code>. Compare against volume, latency and token metrics.</td></tr>
+      <tr><th scope="row">Which prompt version produced long replies?</th><td>Invocation logs and request metadata where supported.</td><td>Tag the invocation with the version and inspect per-request output token counts. Limit access and retention for logged payloads.</td></tr>
+      <tr><th scope="row">Who made a particular API call?</th><td>CloudTrail events.</td><td>Verify the operation's event category. Enable the required data event selectors for operations that need them.</td></tr>
+      <tr><th scope="row">Which call made this agent run slow?</th><td>A trace with a span per model or tool call.</td><td>Include a prompt version attribute and correlation ID. For AgentCore trace exploration in CloudWatch, enable Transaction Search.</td></tr>
+      <tr><th scope="row">Are users asking about different topics?</th><td>Embedding distribution or centroid distance over time.</td><td>Use a fixed embedding model and baseline. Investigate traffic mix and sampled queries when drift alarms fire.</td></tr>
+      <tr><th scope="row">Are slow responses consuming the latency budget too fast?</th><td>Request-based SLO and burn-rate alarm.</td><td>Define a good request by elapsed time and track the fraction that meets the target over a window.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Turn evidence into a release gate</h2>
+  <ol class="flow">
+    <li>Version the prompt and dataset</li>
+    <li>Run the same cases against baseline and candidate</li>
+    <li>Apply required rules and quality thresholds</li>
+    <li>Approve or keep the baseline</li>
+    <li>Watch live error-budget burn</li>
+  </ol>
+  <p>Store a golden dataset with expected facts, allowed output shape and the desired behavior for missing information. Use deterministic checks as hard gates where rules can be expressed exactly. Compare quality scores across the same cases and use a canary with a rollback criterion for live verification.</p>
+  <details>
+    <summary>A candidate averages a high score but violates a required output field on one case. Does it pass release?</summary>
+    <p>No. Fail the deterministic requirement and keep the baseline. The average judge score is still useful for comparing quality once hard checks pass.</p>
+  </details>
+  <details>
+    <summary>A trace shows three calls for one prompt version. Which signal identifies the slow one?</summary>
+    <p>Use the duration of each span and its attributes. Invocation logs can give per-call detail, while a CloudWatch latency metric describes a population of requests.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-eval-llm-results.html">RAG evaluation metrics</a></li>
+      <li><a href="https://aws.amazon.com/bedrock/evaluations/">Evaluation modes</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring-runtime-metrics.html">Bedrock Runtime metrics</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-invocation-logging.html">Invocation logging</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html">Bedrock CloudTrail events</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html">AgentCore traces and spans</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-ServiceLevelObjectives.html">CloudWatch SLOs and burn rate</a></li>
+      <li><a href="bedrock-guardrails.html">Bedrock Guardrails</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

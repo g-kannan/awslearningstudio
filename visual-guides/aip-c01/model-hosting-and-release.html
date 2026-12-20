@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model hosting and release | AIP-C01</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>Model hosting and release</h1>
+    <p class="intro">Choose hosting by the response contract and artifact ownership. Then decide how the model is approved, deployed and tested with live traffic.</p>
+  </header>
+<section>
+  <h2>Choose a SageMaker inference option</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Real-time</h3><ol class="visual-steps"><li><strong>Input</strong><span>Online prediction request</span></li><li><strong>Hosting</strong><span>Persistent SageMaker endpoint</span></li><li><strong>Output</strong><span>Synchronous prediction</span></li></ol></article>
+<article class="visual-card"><h3>Serverless</h3><ol class="visual-steps"><li><strong>Input</strong><span>Intermittent supported CPU request</span></li><li><strong>Hosting</strong><span>Managed on-demand capacity</span></li><li><strong>Output</strong><span>Synchronous response; cold start possible</span></li></ol></article>
+<article class="visual-card"><h3>Asynchronous</h3><ol class="visual-steps"><li><strong>Input</strong><span>Large or long-running request</span></li><li><strong>Hosting</strong><span>Queued endpoint processing</span></li><li><strong>Output</strong><span>Result in S3 when ready</span></li></ol></article>
+<article class="visual-card"><h3>Release</h3><ol class="visual-steps"><li><strong>Input</strong><span>Candidate model and evaluation evidence</span></li><li><strong>Gate</strong><span>Register → approve → deploy</span></li><li><strong>Output</strong><span>Controlled traffic and rollback monitoring</span></li></ol></article>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Workload</th><th scope="col">Option</th><th scope="col">Deciding requirement</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Sustained online predictions or a GPU-backed language model.</th><td>Real-Time Inference.</td><td>A persistent endpoint serves low-latency requests with supported instance types and scaling settings.</td></tr>
+      <tr><th scope="row">Intermittent synchronous requests with a supported CPU workload.</th><td>Serverless Inference.</td><td>On-demand capacity can idle down, with cold starts and concurrency limits. Provisioned Concurrency is an option for predictable warm capacity.</td></tr>
+      <tr><th scope="row">Large requests or long processing with results delivered later.</th><td>Asynchronous Inference.</td><td>Requests queue and output is delivered to S3. It can scale to zero where configured. Choose by response timing rather than scale-to-zero alone.</td></tr>
+      <tr><th scope="row">Large offline input dataset with no persistent endpoint required.</th><td>Batch Transform.</td><td>Run a job over the dataset and write predictions in bulk.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Choose what to deploy</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">What you have</th><th scope="col">Deploy or record</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">One base model with many compatible LoRA adapters</th><td>Host the base as an inference component and add adapter inference components that share its resources. Check container and model support.</td></tr>
+      <tr><th scope="row">Subscribed third-party model available in Bedrock Marketplace</th><td>Deploy the subscribed model from Marketplace to a supported SageMaker endpoint configuration and choose a supported instance type. Marketplace provides the model artifact through the subscription.</td></tr>
+      <tr><th scope="row">Compatible open-source model weights you control</th><td>Use Bedrock Custom Model Import for eligible architectures and Regions. Imported models use on-demand throughput. For eligible Bedrock customization jobs, compare on-demand custom model deployment and supported Provisioned Throughput.</td></tr>
+      <tr><th scope="row">A smaller student trained from a larger teacher</th><td>For Bedrock distillation, check supported pairs such as Nova Pro to Nova Lite. Prompts-only lets Bedrock produce new teacher responses and potentially synthesize data. Existing prompt-response pairs reuse the logged teacher responses.</td></tr>
+      <tr><th scope="row">A model container with no permitted outbound calls</th><td>Enable supported SageMaker network isolation for the model container. A private subnet primarily controls network placement and routing.</td></tr>
+      <tr><th scope="row">A versioned record of model use and evaluation</th><td>Use SageMaker Model Cards for intended use, risk, evaluation and versioned documentation. Use tags for simple resource labels. Register candidate artifacts in Model Registry and use an approval status before deployment automation.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Decide how traffic reaches an update</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Goal</th><th scope="col">Use</th><th scope="col">What users receive</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Expose 10% of requests to a candidate for a fixed study</th><td>Weighted production variants.</td><td>Both variants can serve responses. For a stable set of users rather than a request-level split, route consistently using application-assigned cohorts.</td></tr>
+      <tr><th scope="row">Evaluate with copied production requests</th><td>Shadow variant.</td><td>The production variant still serves the response. Candidate results are available for comparison.</td></tr>
+      <tr><th scope="row">Gradually replace the current endpoint deployment</th><td>Canary traffic shifting with monitoring and rollback.</td><td>A small share sees the new fleet first. The deployment progresses when its health criteria hold.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Practice</h2>
+  <details>
+    <summary>The model must return a category to a caller now and traffic is intermittent. Is scale-to-zero what decides between synchronous Serverless and Asynchronous Inference?</summary>
+    <p>The response deadline decides. Choose supported synchronous Serverless Inference and size for concurrency and cold starts. Asynchronous Inference queues requests and returns its results later.</p>
+  </details>
+  <details>
+    <summary>A training pipeline creates a candidate nightly, but a reviewer must approve production. Where does the pipeline stop?</summary>
+    <p>Register the model package as pending approval. Store evaluation evidence in the associated records. Let deployment respond to the required approval and release checks.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/deploy-model-options.html">SageMaker inference options</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/realtime-endpoints-adapt.html">Adapter inference components</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/bedrock-marketplace-deploy-a-model.html">Deploy Marketplace models</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-customization-import-model.html">Custom Model Import</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/deploy-custom-model-on-demand.html">Deploy a customized model on demand</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/distillation-prepare-datasets.html">Prepare data for distillation</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-cards.html">Model cards</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry-approve.html">Model approval states</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-validation.html">Production and shadow variants</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/deployment-guardrails.html">Deployment guardrails</a></li>
+      <li><a href="evaluation-and-observability.html">Evaluation and release checks</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

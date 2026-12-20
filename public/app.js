@@ -137,6 +137,7 @@ async function api(path, { method = 'GET', body, signal } = {}, retry = true) {
 /* -------------------------------------------------------------------------- */
 
 async function boot() {
+  setupThemeToggle();
   const data = await (await fetch('/api/bootstrap')).json();
   state.token = data.token;
   state.config = data.config;
@@ -156,6 +157,39 @@ async function boot() {
   route();
   checkStatus();
   setInterval(() => ui.session?.running && renderStatus(ui.session), 200);
+}
+
+function setupThemeToggle() {
+  const toggle = $('#theme-toggle');
+  if (!toggle) return;
+  let saved = null;
+  try {
+    saved = localStorage.getItem('aip-c01-app-theme');
+  } catch { /* use the system theme when storage is unavailable */ }
+  const initial = saved === 'dark' || saved === 'light'
+    ? saved
+    : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const applyTheme = (theme) => {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    toggle.textContent = next === 'dark' ? 'Light theme' : 'Dark theme';
+    toggle.setAttribute('aria-label', `Switch to ${next === 'dark' ? 'light' : 'dark'} theme`);
+    const frame = document.querySelector('.guide-frame');
+    const guideBody = frame?.contentDocument?.body;
+    if (guideBody) {
+      guideBody.dataset.theme = next;
+      guideBody.dataset.embedded = 'true';
+    }
+  };
+  applyTheme(initial);
+  toggle.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('aip-c01-app-theme', next); } catch { /* theme still changes for this session */ }
+    applyTheme(next);
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'aip-c01-app-theme') applyTheme(event.newValue || 'light');
+  });
 }
 
 /** Dev mode only: reload when the server says files changed or the server restarted. */
@@ -181,7 +215,7 @@ function route() {
     store.set('lastGuide', guide.id);
     store.set('lastService', 'guides');
     renderSidebar();
-    renderVisualGuides(guide);
+    renderVisualGuides(guide, parts[2]);
     return;
   }
   if (parts[0] === 'projects') {
@@ -296,6 +330,10 @@ function renderSidebar() {
 }
 
 const visualGuides = [
+  { id: 'opensearch-indexing-and-tuning', label: 'OpenSearch indexing and tuning' },
+  { id: 'step-functions', label: 'AWS Step Functions' },
+  { id: 'api-gateway', label: 'Amazon API Gateway' },
+
   { id: 'chunking-strategies', label: 'Chunking strategies' },
   { id: 'inference-parameters', label: 'Inference parameters' },
   { id: 'converse-vs-invoke', label: 'Converse vs InvokeModel' },
@@ -303,43 +341,95 @@ const visualGuides = [
   { id: 'bedrock-guardrails', label: 'Bedrock Guardrails' },
   { id: 'nova-models', label: 'Amazon Nova & Titan' },
   { id: 'cognito-vs-identity-center', label: 'Cognito vs Identity Center' },
+  { id: 'knowledge-bases-and-rag', label: 'Knowledge Bases & RAG' },
+  { id: 'evaluation-and-observability', label: 'Evaluation & observability' },
+  { id: 'inference-delivery-and-capacity', label: 'Inference delivery & capacity' },
+  { id: 'api-networking-and-workflows', label: 'API, networking & workflows' },
+  { id: 'document-processing-and-ingestion', label: 'Document processing' },
+  { id: 'model-hosting-and-release', label: 'Model hosting & release' },
+  { id: 'foundation-model-customization', label: 'Foundation model customization' },
+  { id: 'sagemaker-inference-optimization', label: 'SageMaker inference optimization' },
+  { id: 'agentcore-and-tool-integration', label: 'AgentCore & tools' },
 ];
 
-function renderVisualGuides(guide) {
+const guideGroups = [
+  ['Search & RAG', ['opensearch-indexing-and-tuning', 'knowledge-bases-and-rag', 'chunking-strategies', 'document-processing-and-ingestion']],
+  ['APIs & workflows', ['api-gateway', 'step-functions', 'api-networking-and-workflows', 'converse-vs-invoke', 'agentcore-and-tool-integration']],
+  ['Models & inference', ['nova-models', 'inference-parameters', 'inference-delivery-and-capacity', 'model-hosting-and-release', 'foundation-model-customization', 'sagemaker-inference-optimization']],
+  ['Security & identity', ['iam-policies-and-scp', 'cognito-vs-identity-center', 'bedrock-guardrails']],
+  ['Evaluation', ['evaluation-and-observability']],
+];
+
+function renderVisualGuides(guide, section) {
   const url = `/visual-guides/aip-c01/${guide.id}.html`;
-  const frame = h('iframe', { class: 'guide-frame', src: url, title: guide.label });
+  const frame = h('iframe', { class: 'guide-frame', src: section ? `${url}#${encodeURIComponent(section)}` : url, title: guide.label });
+  const main = $('#main');
   let observer;
   frame.addEventListener('load', () => {
     observer?.disconnect();
     const doc = frame.contentDocument;
     const content = doc?.querySelector('main');
     if (!content) return;
+    doc.body.dataset.theme = document.documentElement.dataset.theme || 'light';
+    doc.body.dataset.embedded = 'true';
     const embeddedNav = content.querySelector(':scope > nav');
     if (embeddedNav) embeddedNav.hidden = true;
     for (const link of content.querySelectorAll('a[href]')) {
+      if (link.dataset.studioRoute) link.href = `/#/${link.dataset.studioRoute}`;
       if (link.origin !== location.origin) {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
+        continue;
       }
+      const linkedGuide = visualGuides.find((item) =>
+        link.pathname === `/visual-guides/aip-c01/${item.id}.html`);
+      if (!linkedGuide) continue;
+      const route = `/#/guides/${linkedGuide.id}${link.hash ? '/' + link.hash.slice(1) : ''}`;
+      link.href = route;
+      link.target = '_top';
     }
     const resize = () => {
       if (!frame.isConnected) { observer?.disconnect(); return; }
-      frame.style.height = `${Math.ceil(content.getBoundingClientRect().height)}px`;
+      frame.style.height = `${Math.ceil(content.getBoundingClientRect().bottom + doc.defaultView.scrollY)}px`;
     };
     observer = new ResizeObserver(resize);
     observer.observe(content);
     resize();
+    const destination = section && doc.getElementById(section);
+    if (destination) {
+      main.scrollTop += frame.getBoundingClientRect().top - main.getBoundingClientRect().top
+        + destination.getBoundingClientRect().top;
+    }
   });
-  $('#main').replaceChildren(
+  const search = h('input', { type: 'search', placeholder: 'Search guides…', 'aria-label': 'Search visual guides' });
+  const picker = h('details', { class: 'guide-picker' },
+    h('summary', {}, 'Browse guides'), search);
+  const groups = guideGroups.map(([label, ids]) => {
+    const links = ids.map(id => visualGuides.find(item => item.id === id)).filter(Boolean).map(item =>
+      h('a', { class: `guide-choice${item === guide ? ' active' : ''}`, href: `#/guides/${item.id}`, 'aria-current': item === guide ? 'page' : null }, item.label));
+    const group = h('div', { class: 'guide-group' }, h('strong', {}, label), links);
+    picker.append(group);
+    return { group, links };
+  });
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLowerCase();
+    for (const { group, links } of groups) {
+      for (const link of links) link.hidden = !link.textContent.toLowerCase().includes(query);
+      group.hidden = links.every(link => link.hidden);
+    }
+  });
+  const currentGroup = guideGroups.find(([, ids]) => ids.includes(guide.id));
+  const related = (currentGroup?.[1] ?? []).map(id => visualGuides.find(item => item.id === id)).filter(Boolean);
+  main.replaceChildren(
     h('div', { class: 'svc-head' }, h('h1', {}, 'Visual Guides'),
       h('p', {}, 'Interactive comparisons for AWS Certified Generative AI Developer – Professional (AIP-C01).')),
-    h('div', { class: 'guide-toolbar' },
-      h('nav', { class: 'op-tabs guide-tabs', 'aria-label': 'Visual guide topics' }, visualGuides.map((item) =>
+    h('div', { class: 'guide-toolbar' }, picker,
+      h('nav', { class: 'op-tabs guide-tabs', 'aria-label': 'Related visual guides' }, related.map((item) =>
         h('a', { class: `op-tab${guide === item ? ' active' : ''}`, href: `#/guides/${item.id}`, 'aria-current': guide === item ? 'page' : null }, item.label))),
-      h('a', { class: 'guide-open', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open standalone ↗')),
+      h('a', { class: 'guide-open', href: section ? `${url}#${encodeURIComponent(section)}` : url, target: '_blank', rel: 'noopener noreferrer' }, 'Open standalone ↗')),
     frame,
   );
-  $('#main').scrollTop = 0;
+  main.scrollTop = 0;
 }
 
 function renderProjects(tab) {

@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSearch indexing and tuning | AIP-C01</title><link rel="stylesheet" href="comparison-guide.css"><script src="guide-practice.js" defer></script><link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head><body><main><header><h1>OpenSearch indexing and tuning</h1><p class="intro">AIP-C01 · Compare options, trade-offs and exam scenarios.</p></header><ol class="flow" aria-label="Processing flow"><li>Documents</li><li>Embedding model</li><li>Vector index</li><li>Search + filter</li><li>RAG context</li></ol>
+<section><h2>Index options</h2><div class="table-wrap"><table><thead><tr><th>Option</th><th>Use</th><th>Trade-off</th></tr></thead><tbody>
+<tr><th scope="row">HNSW</th><td>Approximate vector search at scale</td><td>More graph connections can improve recall at higher memory cost</td></tr>
+<tr><th scope="row">Exact scoring</th><td>Small filtered sets and recall baselines</td><td>Scans matching vectors</td></tr>
+<tr><th scope="row">Faiss IVF</th><td>Supported large-scale approximate search</td><td>Training and nprobes affect recall</td></tr>
+<tr><th scope="row">on_disk</th><td>Reduce vector memory footprint</td><td>Measure compression and rescoring impact</td></tr>
+</tbody></table></div></section>
+<section><h2>Index and query tuning</h2><div class="table-wrap"><table><thead><tr><th>Setting</th><th>Effect</th><th>Check</th></tr></thead><tbody>
+<tr><th scope="row">dimension</th><td>Match embedding vector length</td><td>Re-embed when changing incompatible models</td></tr>
+<tr><th scope="row">m</th><td>HNSW graph connections</td><td>Higher values increase memory and indexing cost</td></tr>
+<tr><th scope="row">ef_construction</th><td>Search breadth during graph construction</td><td>Higher values increase indexing time</td></tr>
+<tr><th scope="row">ef_search</th><td>Search breadth where supported</td><td>Measure recall and latency</td></tr>
+<tr><th scope="row">k and size</th><td>Neighbors and returned results</td><td>Check engine and shard semantics</td></tr>
+<tr><th scope="row">refresh_interval</th><td>Search visibility cadence</td><td>Longer intervals delay visibility</td></tr>
+</tbody></table></div></section>
+<section><h2>Retrieval troubleshooting</h2><div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Approach</th><th>Verify</th></tr></thead><tbody>
+<tr><th scope="row">Few results after filtering</th><td>Efficient filtering inside supported k-NN queries</td><td>Compare with post-filtering</td></tr>
+<tr><th scope="row">Exact IDs and semantic meaning</th><td>Hybrid keyword and vector search</td><td>Tune search pipeline normalization and weights</td></tr>
+<tr><th scope="row">Missing neighbors</th><td>Compare ANN with exact search</td><td>Tune search breadth and measure recall</td></tr>
+<tr><th scope="row">Memory pressure</th><td>Evaluate disk-based search and compression</td><td>Measure recall and p95 latency</td></tr>
+</tbody></table></div></section>
+<section><h2>Diagnose a retrieval problem</h2>
+<label for="symptom">Observed symptom</label>
+<select id="symptom"><option value="filter">Too few filtered hits</option><option value="recall">Exact search finds neighbors ANN misses</option><option value="stale">New documents do not appear yet</option><option value="memory">Vector index exceeds memory budget</option><option value="hybrid">Keyword IDs are missed</option></select>
+<div class="note" id="diagnosis" aria-live="polite"></div>
+<script>
+const advice = {
+filter: 'Check efficient filtering inside the supported k-NN query. Compare returned count and recall against exact filtered search.',
+recall: 'Measure recall against an exact baseline. Increase supported search breadth, then evaluate latency and index construction settings.',
+stale: 'Check ingestion completion and index refresh_interval. A refresh makes indexed documents searchable.',
+memory: 'Evaluate supported on_disk compression and rescoring. Benchmark memory, recall and p95 latency.',
+hybrid: 'Combine lexical and vector retrieval with a supported search pipeline. Evaluate normalization and weights on representative queries.'
+};
+const symptom = document.getElementById('symptom');
+function showDiagnosis(){document.getElementById('diagnosis').textContent=advice[symptom.value];}
+symptom.addEventListener('change',showDiagnosis);showDiagnosis();
+</script></section><section><h2>Exam scenarios</h2>
+<details><summary>HNSW — which approach fits?</summary><p>Approximate vector search at scale · More graph connections can improve recall at higher memory cost</p></details>
+<details><summary>Exact scoring — which approach fits?</summary><p>Small filtered sets and recall baselines · Scans matching vectors</p></details>
+<details><summary>dimension — which approach fits?</summary><p>Match embedding vector length · Re-embed when changing incompatible models</p></details>
+<details><summary>m — which approach fits?</summary><p>HNSW graph connections · Higher values increase memory and indexing cost</p></details>
+<details><summary>Few results after filtering — which approach fits?</summary><p>Efficient filtering inside supported k-NN queries · Compare with post-filtering</p></details>
+<details><summary>Exact IDs and semantic meaning — which approach fits?</summary><p>Hybrid keyword and vector search · Tune search pipeline normalization and weights</p></details>
+</section><section><h2>Implementation notes</h2><aside class="note"><p>Index settings depend on the engine and version. Bedrock Knowledge Bases exposes a subset of OpenSearch controls.</p></aside></section><footer><h2>References</h2><ul class="links"><li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html" target="_blank" rel="noopener">Vector search</a></li><li><a href="https://docs.opensearch.org/latest/query-dsl/specialized/k-nn/index/" target="_blank" rel="noopener">k-NN settings</a></li><li><a href="https://docs.opensearch.org/latest/vector-search/filter-search-knn/index/" target="_blank" rel="noopener">Filtering</a></li><li><a href="https://docs.opensearch.org/latest/mappings/supported-field-types/knn-memory-optimized/" target="_blank" rel="noopener">Memory optimized</a></li></ul></footer></main></body></html>

@@ -1,0 +1,16 @@
+/* Shared section colors across standalone and embedded guides. */
+main { --section-color: #176a63; --section-tint: #e5f3ef; }
+.section-tabs button:nth-child(6n + 1), main > :is(section, footer):nth-of-type(6n + 1) { --section-color: #176a63; --section-tint: #e5f3ef; }
+.section-tabs button:nth-child(6n + 2), main > :is(section, footer):nth-of-type(6n + 2) { --section-color: #315da8; --section-tint: #e8effd; }
+.section-tabs button:nth-child(6n + 3), main > :is(section, footer):nth-of-type(6n + 3) { --section-color: #7952a1; --section-tint: #f1e9fa; }
+.section-tabs button:nth-child(6n + 4), main > :is(section, footer):nth-of-type(6n + 4) { --section-color: #9a5c16; --section-tint: #fff1d8; }
+.section-tabs button:nth-child(6n + 5), main > :is(section, footer):nth-of-type(6n + 5) { --section-color: #a04463; --section-tint: #fbe8ef; }
+.section-tabs button:nth-child(6n), main > :is(section, footer):nth-of-type(6n) { --section-color: #246985; --section-tint: #e2f2f8; }
+.section-tabs button { border-color: var(--section-color) !important; background: var(--section-tint) !important; color: var(--section-color) !important; }
+.section-tabs button[aria-selected='true'] { background: var(--section-color) !important; color: white !important; box-shadow: inset 0 -3px #0003 !important; }
+main > :is(section, footer) > h2 { border-inline-start: 4px solid var(--section-color); padding-inline-start: 10px; }
+main > :is(section, footer) :is(.table-wrap, .matrix-wrap, .visual-card, details, .note) { border-inline-start: 3px solid var(--section-color); }
+main > :is(section, footer) :is(thead th, .note, details[open] summary) { background-color: var(--section-tint); color: var(--section-color); }
+body[data-theme='dark'] { --section-surface: #19212f; }
+body[data-theme='dark'] .section-tabs button:not([aria-selected='true']),
+body[data-theme='dark'] main > :is(section, footer) :is(thead th, .note, details[open] summary) { background: var(--section-surface) !important; color: #e6ebf5 !important; }

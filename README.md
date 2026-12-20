@@ -27,7 +27,7 @@ Plus four small pages that show a service's capabilities and the API code. Each 
 
 More services plug in later (see [Adding a service](#adding-a-service)).
 
-**Visual Guides** provides interactive AIP-C01 comparisons inside the studio, including chunking strategies, inference parameters, Converse vs InvokeModel, IAM and SCPs, and Bedrock Guardrails. The [standalone guides](visual-guides/README.md) also work directly in a browser.
+**Visual Guides** provides interactive AIP-C01 comparisons inside the studio, including RAG troubleshooting, evaluation, inference delivery, security, workflows, model hosting and AgentCore. The [standalone guides](visual-guides/README.md) also work directly in a browser.
 
 ```
 npm install

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SageMaker inference optimization | AIP-C01</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <style>
+    .lab { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+    .lab-controls { display: flex; flex-wrap: wrap; gap: 14px 24px; margin-bottom: 16px; }
+    .lab label { display: grid; gap: 5px; font-weight: 650; }
+    .lab select { font: inherit; padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+    .bar-row { display: grid; grid-template-columns: 85px 1fr 85px; gap: 8px; align-items: center; margin: 10px 0; font-size: 13px; }
+    .bar-track { background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; height: 26px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent-strong); border-radius: 5px; }
+    #chosen-bar { background: #27857b; transition: width .2s; }
+    .bar-row output { font-variant-numeric: tabular-nums; font-weight: 650; }
+    .pill { display: inline-block; border-radius: 20px; background: var(--shade); color: var(--accent); padding: 3px 10px; font-size: 12px; font-weight: 700; }
+    .visual-steps { scrollbar-width: auto; }
+  </style>
+  <script src="guide-practice.js" defer></script>
+  <script src="sagemaker-inference-optimization.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>SageMaker inference optimization</h1>
+    <p class="intro">Follow the model from storage to GPU, then compare techniques that reduce memory, startup time or token latency.</p>
+  </header>
+
+  <section id="overview">
+    <h2>Optimization overview</h2>
+    <div class="visual-grid">
+      <article class="visual-card"><h3>Quantization · smaller weights</h3>
+        <ol class="visual-steps"><li><strong>Original</strong><span>Higher precision weights</span></li><li><strong>Convert</strong><span>Use fewer bits per value</span></li><li><strong>Serve</strong><span>Less weight memory on supported hardware</span></li></ol>
+      </article>
+      <article class="visual-card"><h3>Compilation · hardware execution</h3>
+        <ol class="visual-steps"><li><strong>Model graph</strong><span>Operations and tensors</span></li><li><strong>Compile ahead</strong><span>Optimize for the target accelerator</span></li><li><strong>Deploy</strong><span>Run the compiled artifact</span></li></ol>
+      </article>
+      <article class="visual-card"><h3>Speculative decoding · token generation</h3>
+        <ol class="visual-steps"><li><strong>Draft model</strong><span>Proposes several tokens quickly</span></li><li><strong>Target model</strong><span>Verifies candidates in parallel</span></li><li><strong>Accept or correct</strong><span>Continue from accepted tokens</span></li></ol>
+      </article>
+      <article class="visual-card"><h3>Fast model loading · startup</h3>
+        <ol class="visual-steps"><li><strong>Prepare shards</strong><span>Split weights for GPUs in advance</span></li><li><strong>Stream from S3</strong><span>Load chunks concurrently to GPUs</span></li><li><strong>Ready</strong><span>Reduce staging and sharding on the host</span></li></ol>
+      </article>
+    </div>
+    <aside class="note"><p>For most workloads, start with SageMaker inference recommendations. Manual optimization gives you control over individual techniques and evaluation.</p></aside>
+  </section>
+
+  <section id="quantization">
+    <h2>Quantization memory lab</h2>
+    <p>Change the parameter count and precision to see the approximate weight size. The bars use FP16 as the reference.</p>
+    <div class="lab">
+      <div class="lab-controls">
+        <label>Parameters
+          <select id="parameter-count"><option value="7">7 billion</option><option value="13">13 billion</option><option value="70">70 billion</option></select>
+        </label>
+        <label>Weight format
+          <select id="weight-bits"><option value="16">FP16 · 16 bits</option><option value="8">FP8 / INT8 · 8 bits</option><option value="4" selected>INT4 · 4 bits</option></select>
+        </label>
+      </div>
+      <div aria-live="polite">
+        <div class="bar-row"><span>FP16</span><div class="bar-track"><div class="bar-fill" style="width:100%"></div></div><output id="base-size"></output></div>
+        <div class="bar-row"><span>Selected</span><div class="bar-track"><div class="bar-fill" id="chosen-bar"></div></div><output id="chosen-size"></output></div>
+        <p id="saving" class="pill"></p>
+      </div>
+    </div>
+    <p>Estimate = parameters × bits ÷ 8, in decimal GB. Actual memory also includes scales, unquantized tensors, activations, runtime buffers and the KV cache. Formats and kernels depend on the model and hardware.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Format</th><th>What changes</th><th>Considerations</th></tr></thead>
+      <tbody>
+        <tr><th>FP8</th><td>8-bit floating point</td><td>Check accelerator support and evaluate accuracy.</td></tr>
+        <tr><th>INT8-SmoothQuant</th><td>Balances weight and activation ranges for 8-bit quantization</td><td>Calibration and runtime support matter.</td></tr>
+        <tr><th>INT4-AWQ</th><td>4-bit weight-only quantization</td><td>Smaller weights; validate quality and supported kernels.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="disk">
+    <h2>Disk offloading and fast loading</h2>
+    <p>Disk offloading keeps some model weights on disk and moves them when needed. It can reduce resident RAM or GPU memory, at the cost of storage I/O and potentially much slower generation.</p>
+    <div class="visual-grid">
+      <article class="visual-card"><h3>Disk offloading · during inference</h3>
+        <ol class="visual-steps"><li><strong>SSD / disk</strong><span>Offloaded weights stay on storage</span></li><li><strong>Host RAM</strong><span>Stage weights as needed</span></li><li><strong>GPU</strong><span>Compute with a layer, then release or reuse memory</span></li></ol>
+        <p>Transfers may repeat across tokens. A compatible runtime such as Hugging Face Accelerate can map weights to disk.</p>
+      </article>
+      <article class="visual-card"><h3>SageMaker fast model loading · at startup</h3>
+        <ol class="visual-steps"><li><strong>Amazon S3</strong><span>Pre-sharded, equal-sized chunks</span></li><li><strong>Stream</strong><span>Transfer chunks concurrently</span></li><li><strong>GPU</strong><span>Load shards directly onto GPUs</span></li></ol>
+        <p>SageMaker bypasses the usual disk and host-memory staging steps for this loading path.</p>
+      </article>
+    </div>
+    <aside class="note"><p>Binary quantization uses very low bit precision, sometimes one bit per weight. It is a separate technique from disk offloading. AWS lists INT4, FP8 and INT8 formats on the linked page. Binary support is not implied.</p></aside>
+    <p>For self-managed Transformers, <code>device_map="auto"</code> can place weights across GPU, CPU and disk. Set <code>offload_folder</code> when weights map to disk. Verify the device map and available storage. This is a runtime-specific option; the SageMaker optimization page does not describe it as a managed optimization job.</p>
+    <article class="visual-card">
+      <h3>Memory mapping (mmap) · lazy loading</h3>
+      <ol class="visual-steps"><li><strong>Checkpoint file</strong><span>Map file storage into virtual memory</span></li><li><strong>Access a page</strong><span>The OS loads file-backed pages as needed</span></li><li><strong>Use tensors</strong><span>Copy to the accelerator if required</span></li></ol>
+      <p>Memory mapping can reduce eager CPU allocations while loading. It does not compress weights or guarantee lower GPU memory during inference. Resident pages still use RAM.</p>
+    </article>
+  </section>
+
+  <section id="workflow">
+    <h2>Choose and evaluate</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Observed bottleneck</th><th>Try</th><th>Measure</th></tr></thead>
+      <tbody>
+        <tr><th>Weights exceed GPU memory</th><td>Supported quantization or more GPU capacity</td><td>Peak memory, task quality, tokens/sec</td></tr>
+        <tr><th>Slow deployment or scale-out</th><td>Fast model loading; ahead-of-time compilation where supported</td><td>Time to ready and scale-out latency</td></tr>
+        <tr><th>Slow token generation</th><td>Speculative decoding or hardware compilation</td><td>Inter-token latency, throughput and cost</td></tr>
+        <tr><th>Self-hosted model exceeds GPU and RAM</th><td>Consider disk offloading if latency permits</td><td>Disk I/O, tokens/sec and tail latency</td></tr>
+      </tbody>
+    </table></div>
+    <ol class="flow"><li>Define workload</li><li>Get recommendations</li><li>Benchmark baseline</li><li>Evaluate quality and cost</li><li>Deploy and monitor</li></ol>
+    <p>Use the same prompts, input and output lengths, concurrency and hardware when comparing where possible. Record time to first token, inter-token latency, throughput, peak memory and cost per successful request. Check model and Region support before starting a paid job or endpoint.</p>
+    <p>For managed recommendations, prepare supported model artifacts in S3 or Model Registry, specify token lengths and concurrency, then choose a cost, latency or throughput objective. Review the benchmarked configurations before deploying. Compute usage can incur charges.</p>
+  </section>
+
+  <section id="practice">
+    <h2>Practice</h2>
+    <details><summary>An endpoint scales slowly because it stages weights on the host. What fits?</summary><p>Fast model loading prepares shards and streams them from S3 onto GPUs to reduce startup work.</p></details>
+    <details><summary>A model fits only when some weights live on SSD. What is the trade-off?</summary><p>Disk offloading reduces resident memory, but repeated transfers can make inference slow. Benchmark the actual workload.</p></details>
+    <form class="quiz" data-quiz>
+      <fieldset><legend>Select two. What should you check after quantizing a model?</legend>
+        <label><input type="checkbox" data-correct> Task quality on representative examples</label>
+        <p class="choice-feedback" hidden>Quantization can change outputs and accuracy.</p>
+        <label><input type="checkbox" data-correct> Memory and latency on the target hardware</label>
+        <p class="choice-feedback" hidden>Actual gains depend on the runtime and accelerator.</p>
+        <label><input type="checkbox"> Assume total GPU memory falls by exactly the weight compression ratio</label>
+        <p class="choice-feedback" hidden>KV cache and runtime overhead also consume memory.</p>
+        <label><input type="checkbox"> Assume all model formats work on every GPU</label>
+        <p class="choice-feedback" hidden>Check supported formats and kernels.</p>
+      </fieldset>
+      <button type="submit">Check choices</button><p class="quiz-result" role="status"></p>
+    </form>
+  </section>
+  <footer>
+    <h2>References</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-optimize.html">AWS inference optimization</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/model-optimize-create-job.html">Create an optimization job</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/generative-ai-inference-recommendations.html">Inference recommendations</a></li>
+      <li><a href="https://huggingface.co/docs/accelerate/usage_guides/big_modeling">Accelerate big model inference</a></li>
+      <li><a href="https://huggingface.co/docs/transformers/models">Transformers model loading</a></li>
+      <li><a href="https://docs.pytorch.org/tutorials/recipes/recipes/module_load_state_dict_tips.html">PyTorch memory-mapped loading</a></li>
+      <li><a href="model-hosting-and-release.html">Model hosting and release</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

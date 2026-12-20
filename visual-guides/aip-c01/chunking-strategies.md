@@ -18,6 +18,17 @@ flowchart LR
     style C fill:#ffbf69,stroke:#b45309,color:#372000
 ```
 
+## Locate the failing stage
+
+| What happened in the same maintenance PDF | First change to try |
+| --- | --- |
+| Extracted torque values lost their table headers. | Choose a supported parser that preserves table structure. |
+| A diagnostic code matches, but its procedure is split. | Try hierarchical chunking for a precise child match and broader parent context. |
+| Exact article IDs and paragraph boundaries are required. | Use a custom transformation that reads the structure and records the IDs. Semantic chunking follows changes in meaning. |
+| Passages are intact, but the answer needs several. | Tune the result count. Change chunk size when individual passages need more context. |
+
+Neptune Analytics GraphRAG returns matching child chunks with hierarchical chunking. Regular Bedrock vector retrieval can replace children with parents. [GraphRAG behavior](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html) · [RAG troubleshooting](knowledge-bases-and-rag.html)
+
 ## Visual comparison
 
 Imagine a manual containing three subjects. Each letter represents a small unit of text from that subject.
