@@ -3,16 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Document processing and ingestion | AIP-C01</title>
+  <title>Document processing and ingestion</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <script src="guide-practice.js" defer></script>
-<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body>
 <main>
   <header>
     <h1>Document processing and ingestion</h1>
     <p class="intro">Choose the service by what you need to extract, where the source arrives and which checks must pass before it enters training or retrieval.</p>
   </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/textract/latest/dg/limits-document.html">Textract Core</a></th><td>Synchronous: 10 MB, one page for PDF/TIFF. Async PDF/TIFF: 500 MB and 3,000 pages; JPEG/PNG remain 10 MB. Queries per page: 15 sync, 30 async.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/bda-limits.html">Bedrock Data Automation</a></th><td>Async API documents up to 500 MB; console limit 200 MB. Splitting supports 3,000 input pages, with up to 20 pages per logical document. Splitting is off by default.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/comprehend/latest/dg/realtime-pii-api.html">Comprehend PII</a></th><td>Real-time DetectPiiEntities accepts up to 100 KB of UTF-8 text. It returns offsets and types. Batch PII jobs support redaction.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="textract-processing-modes">
+  <h2>Amazon Textract · Sync or async?</h2>
+  <p>Choose by page count, file size and whether the caller needs an immediate result.</p>
+  <article class="visual-card">
+    <h3>Synchronous · wait for the response</h3>
+    <div class="concept-svg-wrap" data-textract-flow="sync"></div>
+    <p>Use for a single-page receipt or form when a near-real-time response is useful. PDF and TIFF must be one page. The synchronous size limit is 10 MB.</p>
+  </article>
+  <article class="visual-card">
+    <h3>Asynchronous · collect results later</h3>
+    <div class="concept-svg-wrap" data-textract-flow="async"></div>
+    <p>Upload the document to S3, start the job, then use an SNS completion notification or check the job status. Retrieve results with the matching Get API, following pagination when present. PDF and TIFF support up to 500 MB and 3,000 pages.</p>
+  </article>
+  <div class="textract-selector">
+    <label for="textract-scenario">Try a scenario</label>
+    <select id="textract-scenario">
+      <option value="receipt">One-page receipt, immediate response</option>
+      <option value="report">200-page PDF, batch extraction</option>
+      <option value="form">Single-page form, background processing</option>
+      <option value="large">Single-page PDF over 10 MB</option>
+    </select>
+    <p id="textract-answer" aria-live="polite"></p>
+  </div>
+  <p>For plain text, use DetectDocumentText or StartDocumentTextDetection / GetDocumentTextDetection. For forms and tables, use AnalyzeDocument or StartDocumentAnalysis / GetDocumentAnalysis with the required feature types. For invoices and receipts, consider AnalyzeExpense or its StartExpenseAnalysis / GetExpenseAnalysis pair.</p>
+  <p><a href="https://docs.aws.amazon.com/textract/latest/dg/sync.html">AWS synchronous processing</a> · <a href="https://docs.aws.amazon.com/textract/latest/dg/async.html">AWS asynchronous processing</a> · <a href="https://docs.aws.amazon.com/textract/latest/dg/limits-document.html">AWS document limits</a></p>
+</section>
 <section>
   <h2>Match the input to the output</h2>
   <div class="visual-grid">

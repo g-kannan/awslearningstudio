@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM caching</title>
+<link rel="stylesheet" href="comparison-guide.css">
+<link rel="stylesheet" href="guide-colors.css">
+<style>
+.choices {display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
+.choices button {font:inherit;font-weight:600;font-size:14px;cursor:pointer;padding:9px 13px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.choices button[aria-pressed=true] {background:var(--section-color);color:white;box-shadow:inset 0 -3px #0003}
+.route {display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:26px;margin:16px 0}
+.route > span {position:relative;display:grid;align-content:center;text-align:center;border:1px solid var(--line);border-radius:9px;background:var(--surface-raised);padding:13px 6px;font-size:14px;font-weight:600}
+.route > span + span:before {content:"→";position:absolute;right:100%;width:26px;top:calc(50% - 14px);font-size:18px;color:var(--muted)}
+.route .reuse {background:var(--ok-bg);color:var(--ok);border-color:currentColor}
+.route .work {background:var(--shade);border-color:var(--accent)}
+.route .skip {border-style:dashed;color:var(--muted)}
+.route small {font-weight:400;font-size:13px}
+.visual-card p:last-child {margin-bottom:0}
+.request {padding:12px 16px;border-left:4px solid var(--accent-strong);background:var(--surface);font-size:17px}
+.request small {display:block;color:var(--muted);font-size:13px}
+.prefix {display:flex;gap:5px;margin:10px 0;font-size:14px}
+.prefix span {padding:12px;border-radius:6px;flex:2;background:var(--surface-raised)}
+.prefix span:first-child {flex:3;background:var(--ok-bg);color:var(--ok);border-right:3px dashed currentColor}
+details {padding:14px;background:var(--surface);margin:10px 0;border-radius:8px}
+summary {cursor:pointer;font-weight:600;padding:6px}
+@media(max-width:600px){
+  .route {grid-template-columns:1fr;gap:23px}
+  .route > span + span:before {content:"↓";top:-26px;right:calc(50% - 13px)}
+  .prefix {font-size:13px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>LLM caching</h1>
+  <p class="intro">A support bot has already read the store handbook and answered one question. What can it reuse on the next request?</p>
+</header>
+<template id="demo">
+  <p><strong>First request</strong> &nbsp; “How long do I have to return shoes?” &nbsp; → &nbsp; “30 days.”</p>
+  <div class="choices" role="group" aria-label="Second request">
+    <button>Same words</button><button>Rephrased</button><button>Different question</button><button>New policy</button>
+  </div>
+  <div aria-live="polite">
+    <div class="request"><small id="context"></small><strong id="question"></strong></div>
+    <div class="visual-grid" id="routes"></div>
+  </div>
+  <p>Each row tests one strategy independently. Green marks reused work. Gold marks a call to the generative model. The store policies and match decisions are illustrative.</p>
+</template>
+<section id="prompt">
+  <h2>Prompt caching</h2>
+  <p>On supported Amazon Bedrock models, put the long, stable material first. Place a cache checkpoint after it. The model can reuse the processing it already did for that exact prefix.</p>
+  <div class="visual-card">
+    <h3>First call · process and save the prefix</h3>
+    <div class="prefix"><span>Instructions + handbook v1</span><span>How long can I return shoes?</span></div>
+    <h3>Next call · same prefix up to the dashed line</h3>
+    <div class="prefix"><span>Instructions + handbook v1</span><span>Who pays return shipping?</span></div>
+    <div class="route"><span class="reuse">Reuse prefix</span><span class="work">Read new question<small>Generate a fresh reply</small></span><span>The store pays.</span></div>
+  </div>
+  <p><strong>What changes the outcome?</strong> A timestamp at the beginning changes the prefix on every call. Put changing fields after the checkpoint when possible. Check the model’s minimum prefix length and cache lifetime.</p>
+  <p>A hit saves input processing. You still pay for output generation, and cache reads and writes can have separate prices.</p>
+</section>
+<section id="responses">
+  <h2>Request-response caching</h2>
+  <p>The app stores a finished answer. First restrict the lookup to the right tenant, permissions, language and policy version. Then choose how to match the question.</p>
+  <div class="visual-grid">
+    <article class="visual-card"><h3>Exact match · compare keys</h3>
+      <div class="route"><span>Original wording</span><span class="reuse">Key found</span><span>Return “30 days”</span></div>
+      <div class="route"><span>Different wording</span><span class="skip">Key missing</span><span class="work">Generate and save</span></div>
+      <p>A key can include the question text and relevant settings. A text change produces a different key in this example.</p>
+    </article>
+    <article class="visual-card"><h3>Semantic match · compare meanings</h3>
+      <div class="route"><span>“When is the shoe return deadline?”</span><span>Embed and search<small>Find similar questions</small></span><span class="reuse">Same intent<small>Return “30 days”</small></span></div>
+      <p>An embedding represents meaning as numbers. Search nearby vectors, then check the similarity threshold and essential details. This still costs an embedding and a lookup.</p>
+      <p><strong>Near miss</strong> &nbsp; “When is the shoe <strong>exchange</strong> deadline?” may score highly. If exchanges have separate rules, reject the match and generate a new answer.</p>
+    </article>
+  </div>
+  <p>Apply input and output safeguards on cache hits too. On a miss, retrieve current facts, generate a response and cache it only if it is safe to reuse.</p>
+</section>
+<section id="storage">
+  <h2>Storage</h2>
+  <p>Suppose server A saved the answer. Can server B use it? Storage determines who can reach the entry and whether it survives a restart.</p>
+  <div class="visual-grid">
+    <article class="visual-card"><h3>In memory · local example</h3>
+      <div class="route"><span>Server A</span><span class="reuse">A’s RAM · 30 days</span><span class="skip">B cannot read it</span></div>
+      <p>Fast for repeated questions in one running process. Restarting that process clears its local cache.</p>
+    </article>
+    <article class="visual-card"><h3>On disk · SQLite</h3>
+      <div class="route"><span>Restart A</span><span class="reuse">Local file · 30 days</span><span class="skip">B has a separate disk</span></div>
+      <p>A can reopen the file if the disk persists. Useful for a single machine with modest write traffic.</p>
+    </article>
+    <article class="visual-card"><h3>External database · shared across servers</h3>
+      <div class="route"><span>A writes</span><span class="reuse">Shared cache · 30 days</span><span>B reads the answer</span></div>
+      <p>Use a key lookup in DynamoDB for exact matches or vector search in Amazon MemoryDB for similar questions. A shared service adds a network hop.</p>
+    </article>
+  </div>
+  <p>These categories overlap. MemoryDB is both external and in memory, with durable storage. The matching rule and storage choice are separate decisions.</p>
+</section>
+<section id="freshness">
+  <h2>Freshness</h2>
+  <p>The bot saves “30 days” at 09:00. At 09:10 the store shortens the window to 14 days. A shopper asks at 09:15. Assume the same cache key throughout this example.</p>
+  <div class="visual-grid">
+    <article class="visual-card"><h3>Time to live (TTL) · wait for expiry</h3>
+      <div class="route"><span>09:00 · save<small>60-minute TTL</small></span><span class="work">09:15 · stale hit<small>30 days</small></span><span>10:00 · expires<small>Next request rebuilds</small></span></div>
+      <p>A timer bounds staleness. Stagger expiry times with a little randomness (jitter) to avoid many simultaneous misses.</p>
+    </article>
+    <article class="visual-card"><h3>Proactive invalidation · remove the old answer</h3>
+      <div class="route"><span>09:10 · delete entry</span><span class="work">09:15 · miss<small>Read the new policy</small></span><span>Save and return 14 days</span></div>
+      <p>Use a change event to evict affected entries. The next shopper waits for generation. Switching to a new versioned key also prevents old hits.</p>
+    </article>
+    <article class="visual-card"><h3>Proactive update · prepare the new answer</h3>
+      <div class="route"><span>09:10 · policy changes</span><span class="work">09:11 · regenerate<small>Save 14 days</small></span><span class="reuse">09:15 · hit<small>14 days</small></span></div>
+      <p>Preload popular answers when data arrives or refresh them in batches. This moves work ahead of demand, even for answers nobody requests.</p>
+    </article>
+  </div>
+</section>
+<template id="selection">
+  <p>For a busy support bot, try the cheapest safe lookup first. Stop as soon as a valid answer is found.</p>
+  <div class="visual-card">
+    <div class="route"><span>1 · Exact key</span><span>Same request?</span><span class="reuse">Yes → return answer</span></div>
+    <div class="route"><span>2 · On exact miss</span><span>Safe semantic match?</span><span class="reuse">Yes → return answer</span></div>
+    <div class="route"><span>3 · On both misses</span><span>Reuse any valid prefix</span><span class="work">Generate and validate</span></div>
+  </div>
+  <h3>Which step earns its cost?</h3>
+  <p><strong>Repeated FAQs</strong> favor exact matching. Add semantic lookup when paraphrases are common and you can test false matches.</p>
+  <p><strong>Unique questions about one long document</strong> favor prompt caching. The recurring work is reading the document.</p>
+  <p><strong>Personal order status</strong> requires current, authorized data. Reuse stable instructions and fetch the order live.</p>
+  <p>Measure hits, incorrect reuse, total cost per answer and response time. Include the cost of misses, cache writes and vector lookups.</p>
+</template>
+<footer id="practice">
+  <h2>Practice &amp; sources</h2>
+  <details><summary>Every question is unique, but each includes the same long manual. What can you save?</summary><p>Cache the processed manual prefix in Bedrock. The model still writes each answer.</p></details>
+  <details><summary>Two stores use the same question in different countries. Can an exact hit be wrong?</summary><p>Yes. Return rules can differ. Include store, region and policy version in the lookup scope before matching.</p></details>
+  <details><summary>Launch traffic starts at noon. The new policy must be served immediately with no first-request delay. What should you prepare?</summary><p>Precompute and validate popular answers under the new version, then switch to that version at noon. Deleting old entries alone leaves a cold cache.</p></details>
+  <p><a href="https://aws.amazon.com/blogs/database/optimize-llm-response-costs-and-latency-with-effective-caching/">AWS Database Blog · Optimize LLM response costs and latency with effective caching</a></p>
+  <p><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">Amazon Bedrock · Prompt caching</a></p>
+</footer>
+</main>
+<script src="guide-practice.js"></script>
+<script>
+(() => {
+  // The shared guide script creates these two tab panels.
+  document.getElementById('concept').append(document.getElementById('demo').content);
+  document.getElementById('decision').append(document.getElementById('selection').content);
+  const original = 'How long do I have to return shoes?';
+  const cases = [
+    {question: original, exact:true, semantic:true},
+    {question:'What’s the deadline for returning shoes?', semantic:true},
+    {question:'Who pays return shipping?', answer:'The store pays.'},
+    {question:original, changed:true, answer:'14 days.'}
+  ];
+  const buttons = [...document.querySelectorAll('.choices button')];
+  function show(index) {
+    const {question, exact, semantic, changed, answer = '30 days.'} = cases[index];
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+    document.getElementById('context').textContent = changed
+      ? 'Second request · handbook v2 · new prefix and cache keys'
+      : 'Second request · handbook v1 · same store and customer permissions';
+    document.getElementById('question').textContent = question;
+    function lane(title, hit, reason, generate) {
+      return `<article class="visual-card"><h3>${title}</h3><div class="route">
+        <span class="${hit ? 'reuse' : 'skip'}">${hit ? 'Hit' : 'Miss'}<small>${reason}</small></span>
+        <span class="${generate ? 'work' : 'skip'}">${generate ? 'Run the LLM' : 'Skip the LLM'}</span>
+        <span class="${generate ? '' : 'reuse'}">${answer}<small>${generate ? 'Freshly generated' : 'Saved answer'}</small></span>
+      </div></article>`;
+    }
+    document.getElementById('routes').innerHTML =
+      lane('Prompt cache', !changed, changed ? 'Handbook changed' : 'Reuse handbook prefix', true) +
+      lane('Exact response cache', exact, changed ? 'New policy version' : exact ? 'Identical key' : 'Different wording', !exact) +
+      lane('Semantic response cache', semantic, changed ? 'Old version excluded' : semantic ? 'Same intent and scope' : 'Different intent', !semantic);
+  }
+  buttons.forEach((button, i) => button.onclick = () => show(i));
+  show(1);
+})();
+</script>
+</body>
+</html>

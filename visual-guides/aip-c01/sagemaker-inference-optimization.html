@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SageMaker inference optimization | AIP-C01</title>
+  <title>SageMaker inference optimization</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <style>
     .lab { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
@@ -20,7 +20,7 @@
   </style>
   <script src="guide-practice.js" defer></script>
   <script src="sagemaker-inference-optimization.js" defer></script>
-<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body>
 <main>
   <header>
@@ -28,7 +28,12 @@
     <p class="intro">Follow the model from storage to GPU, then compare techniques that reduce memory, startup time or token latency.</p>
   </header>
 
-  <section id="overview">
+  <!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/deploy-model-options.html">SageMaker inference</a></th><td>Real-time: up to 25 MB, 60 seconds for regular responses or 8 minutes streaming. Serverless: 4 MB, 60 seconds. Async: 1 GB, 1 hour. Batch runs offline.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="overview">
     <h2>Optimization overview</h2>
     <div class="visual-grid">
       <article class="visual-card"><h3>Quantization · smaller weights</h3>

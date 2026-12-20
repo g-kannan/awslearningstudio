@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Embedding dimensions and storage | AIP-C01</title>
+  <title>Embedding dimensions and storage</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <link rel="stylesheet" href="guide-colors.css">
   <link rel="stylesheet" href="guide-icons.css">
@@ -11,13 +11,21 @@
   <script src="guide-practice.js" defer></script>
   <script src="guide-icons.js" defer></script>
   <script src="embedding-dimensions.js" defer></script>
-</head>
+<link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body><main>
   <header>
     <h1>Embedding dimensions and storage</h1>
-    <p class="intro">AIP-C01 · Visualize vectors, calculate storage and choose a reduction strategy.</p>
+    <p class="intro">Visualize vectors, calculate storage and choose a reduction strategy.</p>
   </header>
-  <section id="vector-basics">
+  <!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/nova/latest/userguide/embeddings-schema.html">Nova embeddings</a></th><td>Supported dimensions and input limits depend on model and synchronous versus asynchronous API. Use the model schema before sizing an index.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html">OpenSearch vectors</a></th><td>Dimension limits depend on engine and version. Current vector search documentation lists up to 16,000 dimensions; check the selected engine and collection. Match index dimensions to the embedding model.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html">Titan Text Embeddings V2</a></th><td>Up to 8,192 tokens or 50,000 characters. Output dimensions: 1,024 (default), 512 or 256. Embedding quotas use requests per minute.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="vector-basics">
     <h2>What is a dimension?</h2>
     <p>An embedding represents content as a list of numbers. Each number is one coordinate in the vector. Similar content often maps to nearby vectors in the model’s space.</p>
     <div class="visual-grid">

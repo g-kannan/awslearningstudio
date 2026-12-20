@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudFront and API Gateway</title>
+<link rel="stylesheet" href="comparison-guide.css"><link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css">
+<script src="guide-practice.js" defer></script><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body><main>
+<header><h1>CloudFront and API Gateway</h1><p class="intro">Choose where to block, cache and route API requests.</p></header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/RequestAndResponseBehaviorCustomOrigin.html">CloudFront origin connection</a></th><td>Default connection attempts are 3 × 10 seconds. Origin response timeout and response completion timeout are separate controls. Check API Gateway and client deadlines too.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html">HTTP API</a></th><td>Integration timeout is up to 30 seconds. Check client and upstream timeouts separately.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html">REST response streaming</a></th><td>Supported AWS_PROXY and HTTP_PROXY responses can stream up to 15 minutes with idle timeouts. Request streaming is unsupported.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section><h2>Request paths</h2>
+<div class="visual-grid">
+<article class="visual-card"><h3>Block at the edge</h3><ol class="visual-steps"><li><strong>Viewer</strong><span>Sends request</span></li><li><strong>CloudFront + WAF</strong><span>Matching block rule returns 403</span></li><li><strong>API Gateway</strong><span>Blocked request never reaches the API</span></li></ol></article>
+<article class="visual-card"><h3>Serve a cache hit</h3><ol class="visual-steps"><li><strong>Viewer</strong><span>Requests public content</span></li><li><strong>CloudFront</strong><span>Fresh matching object in cache</span></li><li><strong>Response</strong><span>Returned without an origin call</span></li></ol></article>
+<article class="visual-card"><h3>Forward a cache miss</h3><ol class="visual-steps"><li><strong>CloudFront</strong><span>Forwards allowed request</span></li><li><strong>Regional API Gateway</strong><span>Authorizes caller and invokes integration</span></li><li><strong>Backend</strong><span>Lambda or supported service</span></li></ol></article>
+</div>
+<p>Use a Regional API endpoint as a CloudFront origin when you need your own distribution and edge controls. An edge-optimized REST API already uses an AWS-managed CloudFront distribution.</p>
+</section>
+<section><h2>Blocking and cost</h2><div class="table-wrap"><table><thead><tr><th>Control</th><th>Where it acts</th><th>Cost implication</th></tr></thead><tbody>
+<tr><th scope="row">CloudFront geographic restriction</th><td>Blocks countries for the distribution.</td><td>No added feature charge beyond standard CloudFront pricing. The request stops before the origin.</td></tr>
+<tr><th scope="row">AWS WAF on CloudFront</th><td>Blocks matching IP, path, rate or geographic rules at the edge.</td><td>CloudFront request fees and data transfer charges do not apply to WAF-blocked requests. WAF charges can still apply under pay-as-you-go pricing.</td></tr>
+<tr><th scope="row">WAF on a REST API stage</th><td>Inspects requests at API Gateway.</td><td>Requests reach the API stage. Check API Gateway and WAF pricing for applicable charges.</td></tr>
+<tr><th scope="row">API authorization</th><td>Validates caller permissions at the API.</td><td>Protects backend access. Requests reach the API; check request and authorizer pricing.</td></tr>
+</tbody></table></div>
+<aside class="note"><p><strong>Pricing checked December 2026.</strong> CloudFront flat-rate plans include WAF within plan terms and have no overage charges. WAF-blocked requests do not count toward the CloudFront usage allowance. Other 403 responses do not automatically qualify for the WAF exemption.</p></aside>
+</section>
+<section><h2>Cache and origin settings</h2><div class="table-wrap"><table><thead><tr><th>Requirement</th><th>Configuration</th><th>Watch for</th></tr></thead><tbody>
+<tr><th scope="row">Public catalog GET</th><td>Cache with a suitable TTL and include query parameters that change the response in the cache key.</td><td>Missing key fields can serve the wrong variant.</td></tr>
+<tr><th scope="row">Personalized API response</th><td>Use the CachingDisabled policy and forward required authorization, query strings and cookies with an appropriate origin request policy.</td><td>For Authorization, use a policy that forwards it, such as AllViewerExceptHostHeader for API Gateway. Avoid forwarding the viewer Host header to the execute-api origin.</td></tr>
+<tr><th scope="row">Separate authenticated cached variants</th><td>Include every response-varying identity and request field in the cache key only when caching is safe.</td><td>Origin authorization is not rerun on a cache hit. A positive minimum TTL can override private or no-store directives.</td></tr>
+<tr><th scope="row">Write requests</th><td>Allow required methods and forward to the API.</td><td>CloudFront caches GET and HEAD, and optionally OPTIONS. Writes go to the origin.</td></tr>
+</tbody></table></div></section>
+<section><h2>Protect the origin</h2>
+<ol class="flow"><li>Viewer</li><li>CloudFront + WAF</li><li>Regional REST API</li><li>Backend</li></ol>
+<p>A public Regional API can still be reached directly. Configure a secret origin custom header and validate it in a Lambda authorizer alongside caller authorization, or use a supported API key requirement for a REST usage plan. Rotate the secret and restrict access to configuration. API keys alone are not user authentication.</p>
+<p>For private client access, use a private REST API through an interface VPC endpoint. For a private backend behind a public API, use a VPC link with a supported integration.</p>
+</section>
+<section><h2>Practice scenarios</h2>
+<details><summary>Traffic from a blocked country is creating API requests. Where should country-wide filtering happen?</summary><p>Use CloudFront geographic restrictions for a distribution-wide country rule. Use WAF geo matching when the rule also needs path or other request conditions. Protect the origin against direct access.</p></details>
+<details><summary>Does every CloudFront 403 cost nothing?</summary><p>No. The documented CloudFront request and transfer exemption applies to WAF-blocked requests. Check the block source and pricing plan. WAF usage can still be charged separately under pay-as-you-go pricing.</p></details>
+<details><summary>A cached account endpoint shows one customer another customer’s data. What should change?</summary><p>Disable caching for the personalized behavior and forward authorization to the API. Review the cache key and invalidate previously cached sensitive responses.</p></details>
+<details><summary>The CloudFront URL is protected, but the execute-api URL still works. Why?</summary><p>A public Regional endpoint remains reachable. Validate a secret origin header and caller identity at the API. A CloudFront WAF rule alone cannot protect direct requests.</p></details>
+<details><summary>The API needs an internal load balancer. Does a CloudFront cache policy provide private connectivity?</summary><p>Use an API Gateway VPC link with a supported private integration. Cache policies control caching and cache keys.</p></details>
+</section>
+<footer><h2>References</h2><ul class="links">
+<li><a href="https://aws.amazon.com/cloudfront/pricing/">CloudFront pricing</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/georestrictions.html">Geographic restrictions</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html">Managed cache policies</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/add-origin-custom-headers.html">Origin custom headers</a></li>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/aws-best-practices-ddos-resiliency/protecting-api-endpoints-bp4.html">Protecting API endpoints</a></li>
+<li><a href="api-networking-and-workflows.html">API, networking and workflows</a></li>
+<li><a href="api-gateway.html">API Gateway</a></li>
+</ul></footer></main></body></html>

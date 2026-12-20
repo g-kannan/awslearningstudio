@@ -1,5 +1,24 @@
 # AIP-C01 practice test review and guide plan
 
+## Limits review
+
+The practice archive's Gotchas page includes older answers and service-specific limits. Each HTML guide now has a **Limits and gotchas** section with links to AWS documentation. The [API Gateway guide](api-gateway.html) separates the 29-second REST default, adjustable Regional/private REST integrations, response streaming, HTTP APIs and WebSocket connections. Lambda's 15-minute figure appears in older questions. Current [Lambda Event Function documentation](https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html) lists 30 minutes, with longer eligible [Managed Instances invocations](https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-best-practices.html).
+
+For the archive's other recurring traps, use these comparisons.
+
+| Topic | Check before choosing |
+| --- | --- |
+| [Models and inference](inference-delivery-and-capacity.html) | Capacity and token quotas vary by model and Region. Batch is asynchronous. Check model support for caching, deployment and inference profiles. |
+| [Converse and InvokeModel](converse-vs-invoke.html) | Match request fields to the API and model. Streaming uses the matching streaming operation. A larger output cap cannot enlarge the context window. |
+| [Knowledge Bases](knowledge-bases-and-rag.html) | Check the vector store's hybrid-search support and filterable text field. Parsing, chunking, retrieval and reranking solve different problems. Check connector availability for new versus existing knowledge bases. |
+| [Guardrails](bedrock-guardrails.html) and [IAM](iam-policies-and-scp.html) | Check input/output direction, policy action and log exposure. Guardrails do not grant access. Distinguish caller and resource accounts, and verify the applicable organization policy type. |
+| [Evaluation](evaluation-and-observability.html) | Separate offline evaluation, runtime metrics, invocation logs and CloudTrail. Human evaluation needs a work team and appropriate S3 CORS. |
+| [Workflows](step-functions.html) | Express supports Wait within its five-minute limit. Use Map for a collection, Parallel for fixed branches, and shared state for a cross-execution circuit breaker. |
+| [Document processing](document-processing-and-ingestion.html) | Check synchronous versus asynchronous limits. BDA splitting is optional. Comprehend PII detection locates spans; batch redaction is a separate operation. |
+| [API networking](api-networking-and-workflows.html) | Distinguish private caller access from private integration. WebSocket connection lifetime and integration timeout differ. Persist connection IDs for server-initiated messages. |
+| [Model hosting](model-hosting-and-release.html) | Compare payload and processing limits for real-time, serverless and async endpoints. Check on-demand support for customized and imported models. |
+| [AgentCore](agentcore-and-tool-integration.html) | MicroVM idle and maximum lifetime settings differ. Check protocol, authentication and tool hosting requirements independently. |
+
 Reviewed December 20, 2026 against the practice test export and the seven topics in the [visual guide index](../README.md). Question references use **P** for Practice, **T** for Pretest, **X** for Additional, and **U1** and **U2** for the two Udemy attempts. Each set has its own numbering.
 
 ## What the misses show

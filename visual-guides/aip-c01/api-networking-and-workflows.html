@@ -3,16 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>API, networking and workflows | AIP-C01</title>
+  <title>API, networking and workflows</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <script src="guide-practice.js" defer></script>
-<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body>
 <main>
   <header>
     <h1>API, networking and workflows</h1>
     <p class="intro">Match the client transport, private network path and workflow to the application’s delivery requirements.</p>
   </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html">HTTP API</a></th><td>Integration timeout is up to 30 seconds. Check client and upstream timeouts separately.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html">WebSocket API</a></th><td>Connection duration up to 2 hours; idle timeout 10 minutes. Integration timeout up to 29 seconds. Frames up to 32 KB; messages up to 128 KB.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html">REST response streaming</a></th><td>Supported AWS_PROXY and HTTP_PROXY responses can stream up to 15 minutes with idle timeouts. Request streaming is unsupported.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-best-practices.html">Lambda Managed Instances</a></th><td>Synchronous invocations up to 30 minutes; eligible async and event-source invocations up to 90 minutes. Amazon MQ and DocumentDB mappings remain at 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html">Step Functions</a></th><td>Standard runs up to 1 year; Express up to 5 minutes. Task, state and execution input/output is limited to 256 KiB. Express does not support .sync or callback tokens.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
 <section id="client-apis">
   <h2>Choose a client API</h2>
   <div class="visual-grid">
@@ -94,6 +105,6 @@
       <li><a href="https://aws.amazon.com/about-aws/whats-new/2024/06/amazon-api-gateway-integration-timeout-limit-29-seconds/">API Gateway timeout quota increase</a></li>
     </ul>
   </footer>
-</main>
+<p><a href="cloudfront-and-api-gateway.html">CloudFront and API Gateway integration patterns</a></p></main>
 </body>
 </html>

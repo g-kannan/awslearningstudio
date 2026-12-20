@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSearch ML connectors and neural search</title>
+<link rel="stylesheet" href="comparison-guide.css">
+<link rel="stylesheet" href="guide-colors.css">
+<style>
+.switches { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+.switches button { font:inherit; cursor:pointer; font-weight:600; padding:9px 14px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
+.switches button[aria-pressed="true"] { background:var(--section-color); color:white; border-color:var(--section-color); }
+.sequence { display:flex; align-items:stretch; gap:24px; margin:16px 0; }
+.node { flex:1; min-width:0; position:relative; text-align:center; display:grid; align-content:center; border:1px solid var(--line); background:var(--surface-raised); border-radius:8px; padding:12px 8px; overflow-wrap:anywhere; }
+.node + .node::before { content:"→"; position:absolute; right:100%; width:24px; top:calc(50% - 12px); color:var(--muted); }
+.node strong { font-size:14px; }
+.node small { display:block; color:var(--muted); font-size:12px; }
+.node.model { border-color:var(--accent); background:var(--shade); }
+.node.data { border-color:var(--ok); background:var(--ok-bg); }
+.node.data small { color:var(--ok); }
+.split { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.split .visual-card { margin:0; }
+.request { border-left:4px solid var(--accent); padding:12px; background:var(--surface-raised); margin:12px 0; overflow-wrap:anywhere; }
+.request strong { display:block; }
+.compact-code { padding:14px; background:#182331; color:#e6edf5; border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
+.weight { display:grid; grid-template-columns:1fr auto; align-items:center; gap:5px 12px; margin:16px 0; }
+.weight input { grid-column:1/-1; width:100%; accent-color:var(--accent); }
+.weight .ends { grid-column:1/-1; display:flex; justify-content:space-between; color:var(--muted); font-size:12px; }
+.rank-item { display:grid; grid-template-columns:24px 1fr 58px; gap:6px 8px; align-items:center; border-bottom:1px solid var(--line); padding:12px 0; }
+.rank-item:last-child { border-bottom:0; }
+.rank-item .track { grid-column:2/4; height:18px; display:flex; background:var(--surface-raised); border-radius:5px; overflow:hidden; }
+.lexical { background:#315da8; }
+.semantic-score { background:#176a63; }
+.key { display:inline-block; width:12px; height:12px; border-radius:2px; margin-right:6px; }
+.legend { display:flex; flex-wrap:wrap; gap:16px; font-size:13px; }
+.score { text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
+.details { padding:12px; margin-top:10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+.details summary { cursor:pointer; font-weight:650; }
+.facts { margin:0; display:grid; grid-template-columns:minmax(110px, 1fr) 2fr; gap:10px 12px; align-items:start; }
+.facts dt { font-weight:650; font-size:13px; }
+.facts dd { margin:0; overflow-wrap:anywhere; }
+@media(max-width:660px) {
+  .sequence { flex-direction:column; gap:22px; }
+  .node + .node::before { content:"↓"; top:-22px; right:calc(50% - 12px); }
+  .split { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>OpenSearch ML connectors &amp; neural search</h1>
+    <p class="intro">Follow an electronics support query from raw text to ranked documents, using an embedding model hosted in Amazon Bedrock or SageMaker AI.</p>
+  </header>
+  <template id="overview-content">
+    <p>Imagine a support index with three manuals. A customer types “P-17 pump won't start”. Select a stage to see what runs and what OpenSearch stores.</p>
+    <div class="switches" id="stages" role="group" aria-label="Workflow stage">
+      <button type="button">1. Connect model</button>
+      <button type="button">2. Index documents</button>
+      <button type="button">3. Neural query</button>
+      <button type="button">4. Hybrid query</button>
+    </div>
+    <div class="visual-card" aria-live="polite">
+      <h3 id="stage-title"></h3>
+      <div class="request" id="stage-input"></div>
+      <div class="sequence" id="stage-flow"></div>
+      <p id="stage-detail"></p>
+    </div>
+    <div class="split">
+      <div class="visual-card"><h3>Connector</h3><p>Defines how ML Commons reaches the remote endpoint, signs requests, and adapts inference inputs and outputs.</p></div>
+      <div class="visual-card"><h3>Registered model</h3><p>A model ID references that connector and records the model configuration. Deployment makes the registered remote model available for predictions.</p></div>
+    </div>
+  </template>
+  <section id="connectors">
+    <h2>ML connectors</h2>
+    <p>A connector lets OpenSearch invoke a model hosted outside the search cluster. Each remote call uses the connector's endpoint, signing configuration, and request/response transformations.</p>
+    <div class="switches" role="group" aria-label="Remote model service" id="targets">
+      <button type="button">Amazon Bedrock</button><button type="button">SageMaker AI</button>
+    </div>
+    <div class="visual-card" aria-live="polite">
+      <div class="sequence">
+        <div class="node"><strong>OpenSearch ML Commons</strong><small>Registered model ID</small></div>
+        <div class="node model"><strong>ML connector</strong><small>Assume IAM role · sign using SigV4</small></div>
+        <div class="node model"><strong id="target-name"></strong><small id="target-runtime"></small></div>
+        <div class="node data"><strong>Embedding</strong><small>Model response converted to vector output</small></div>
+      </div>
+      <dl class="facts">
+        <dt>Role permission</dt><dd id="target-permission"></dd>
+        <dt>Connector service name</dt><dd id="target-service"></dd>
+        <dt>Remote URL pattern</dt><dd><code id="target-url"></code></dd>
+        <dt>Model input</dt><dd id="target-input"></dd>
+      </dl>
+    </div>
+    <h3>Configuration sequence</h3>
+    <ol class="flow"><li>Create runtime IAM role</li><li>Create connector</li><li>Register remote model</li><li>Deploy</li><li>Test prediction</li></ol>
+    <p>Use the returned <code>connector_id</code> during registration. Use the resulting <code>model_id</code> in an ingest pipeline, semantic mapping or neural query. Check deployment before indexing. The remote inference service still hosts and runs the model.</p>
+    <details class="details">
+      <summary>Connector API and model registration</summary>
+      <p>Send a signed request to <code>POST /_plugins/_ml/connectors/_create</code>. Connector fields include <code>protocol: aws_sigv4</code>, <code>credential.roleArn</code>, region, target service and a prediction action. Select the matching input/output processing functions for your model.</p>
+      <p>For Titan Text Embeddings V2 configured for 1,024 dimensions, a registration request can use the following configuration. Replace the placeholder ID with your connector.</p>
+      <pre class="compact-code">POST /_plugins/_ml/models/_register?deploy=true
+{
+  "name": "support-text-embedding",
+  "function_name": "remote",
+  "connector_id": "&lt;connector-id&gt;",
+  "model_config": {
+    "model_type": "TEXT_EMBEDDING",
+    "embedding_dimension": 1024,
+    "framework_type": "SENTENCE_TRANSFORMERS",
+    "additional_config": { "space_type": "l2" }
+  }
+}</pre>
+      <p><a href="https://docs.opensearch.org/latest/ml-commons-plugin/remote-models/supported-connectors/">Model-specific connector blueprints</a> provide the request templates and output adapters.</p>
+    </details>
+  </section>
+  <section id="permissions">
+    <h2>IAM and access policies</h2>
+    <p>There are two callers. The administrator creates or uses search resources. OpenSearch assumes a separate connector role to call the model endpoint.</p>
+    <div class="switches" role="group" aria-label="OpenSearch deployment type" id="deployments">
+      <button type="button">Managed domain</button><button type="button">Serverless collection</button>
+    </div>
+    <div class="visual-card" aria-live="polite">
+      <div class="sequence">
+        <div class="node"><strong>Admin / app role</strong><small id="caller-action"></small></div>
+        <div class="node"><strong id="search-resource"></strong><small id="resource-access"></small></div>
+        <div class="node model"><strong>Connector execution role</strong><small id="role-trust"></small></div>
+        <div class="node data"><strong>Remote model</strong><small>Invoke permission scoped to model or endpoint</small></div>
+      </div>
+      <dl class="facts">
+        <dt>Sign search request as</dt><dd><code id="signing-service"></code></dd>
+        <dt>Creation only</dt><dd><code>iam:PassRole</code> on the connector role</dd>
+        <dt>Search authorization</dt><dd id="search-auth"></dd>
+      </dl>
+    </div>
+    <h3>Serverless policy responsibilities</h3>
+    <div class="visual-grid">
+      <div class="visual-card"><strong>IAM identity policy</strong><p><code>aoss:APIAccessAll</code> permits access to the collection API. Grant connector creators <code>iam:PassRole</code> for the selected role.</p></div>
+      <div class="visual-card"><strong>Data access policy</strong><p>Use index rules for document operations, collection rules for pipeline operations, and model rules for ML operations.</p>
+      <dl class="facts"><dt>CreateMLResource</dt><dd>Create connectors, register and deploy models.</dd><dt>DescribeMLResource</dt><dd>Read model details, including for semantic mapping.</dd><dt>ExecuteMLResource</dt><dd>Run inference during ingestion or search.</dd><dt>Update / DeleteMLResource</dt><dd>Manage model configuration and lifecycle.</dd></dl></div>
+      <div class="visual-card"><strong>Connector role</strong><p>Serverless trusts <code>ml.opensearchservice.amazonaws.com</code>. The role grants the relevant Bedrock or SageMaker invocation permissions.</p></div>
+    </div>
+    <p>Network access must also permit signed requests to the domain or collection endpoint. Serverless uses its own authorization and networking configuration.</p>
+  </section>
+  <section id="indexing">
+    <h2>Embedding at ingestion</h2>
+    <p>Index the support article “P-17 pump motor fails to start”. OpenSearch can generate an embedding automatically in either of these two ways.</p>
+    <div class="visual-grid">
+      <article class="visual-card">
+        <h3>Option A · explicit ingest pipeline</h3>
+        <div class="sequence">
+          <div class="node"><strong>passage</strong><small>Original text</small></div>
+          <div class="node model"><strong>text_embedding</strong><small>Invoke model via model_id</small></div>
+          <div class="node data"><strong>passage_vector</strong><small>knn_vector · 1,024 dimensions</small></div>
+        </div>
+        <p>Define the text and vector fields in advance. Use <code>field_map</code> to route the input field to the generated vector field.</p>
+        <details class="details"><summary>Example pipeline and index mapping</summary>
+          <pre class="compact-code">PUT /_ingest/pipeline/support-embed
+{
+  "processors": [{
+    "text_embedding": {
+      "model_id": "&lt;model-id&gt;",
+      "field_map": { "passage": "passage_vector" }
+    }
+  }]
+}
+
+PUT /support-explicit
+{
+  "settings": {
+    "index.knn": true,
+    "default_pipeline": "support-embed"
+  },
+  "mappings": {
+    "properties": {
+      "passage": { "type": "text" },
+      "passage_vector": {
+        "type": "knn_vector",
+        "dimension": 1024
+      }
+    }
+  }
+}</pre>
+        </details>
+      </article>
+      <article class="visual-card">
+        <h3>Option B · semantic field</h3>
+        <div class="sequence">
+          <div class="node"><strong>passage</strong><small>type: semantic</small></div>
+          <div class="node model"><strong>Automatic inference</strong><small>Model ID in field mapping</small></div>
+          <div class="node data"><strong>passage_semantic_info.embedding</strong><small>Generated vector field</small></div>
+        </div>
+        <p>Serverless creates the representation from the registered model's metadata. No separate embedding ingest pipeline is needed. Define the semantic field explicitly.</p>
+        <details class="details"><summary>Example semantic mapping</summary>
+          <pre class="compact-code">PUT /support-semantic
+{
+  "settings": { "index.knn": true },
+  "mappings": {
+    "properties": {
+      "passage": {
+        "type": "semantic",
+        "model_id": "&lt;model-id&gt;"
+      }
+    }
+  }
+}</pre>
+          <p>Index a document by sending <code>{ "passage": "P-17 pump motor fails to start" }</code> to the index. The model runs automatically. Inspect the mapping to see the generated field.</p>
+        </details>
+      </article>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Model representation</th><th>Serverless collection</th><th>Generated semantic field</th></tr></thead><tbody>
+      <tr><th>Dense · TEXT_EMBEDDING</th><td>Vector Search</td><td><code>knn_vector</code>; configure dimension and distance metric in model metadata.</td></tr>
+      <tr><th>Sparse · SPARSE_ENCODING or SPARSE_TOKENIZE</th><td>Search, Time Series or Vector Search</td><td><code>rank_features</code>; stores weighted sparse features.</td></tr>
+    </tbody></table></div>
+    <p>Use the same embedding configuration during ingestion and search. If model or dimensions change, regenerate incompatible stored embeddings.</p>
+  </section>
+  <section id="neural">
+    <h2>Neural search</h2>
+    <div class="request"><strong>Customer query</strong>“pump won't start”</div>
+    <div class="sequence">
+      <div class="node"><strong>neural query</strong><small>Send query_text</small></div>
+      <div class="node model"><strong>Remote embedding model</strong><small>Convert query to vector</small></div>
+      <div class="node data"><strong>Vector similarity</strong><small>Compare with stored embeddings</small></div>
+      <div class="node"><strong>Ranked passages</strong><small>“Motor fails to start”</small></div>
+    </div>
+    <p>Neural search can retrieve relevant synonyms and paraphrases. In the standard dense-vector workflow, a neural query invokes the embedding model and performs a similarity search in the index. A client can also embed the query itself and submit a k-NN query with a precomputed vector.</p>
+    <div class="split">
+      <article class="visual-card"><h3>Explicit vector mapping</h3><pre class="compact-code">POST /support-explicit/_search
+{
+  "query": {
+    "neural": {
+      "passage_vector": {
+        "query_text": "pump won't start",
+        "model_id": "&lt;model-id&gt;",
+        "k": 10
+      }
+    }
+  }
+}</pre></article>
+      <article class="visual-card"><h3>Semantic mapping</h3><pre class="compact-code">POST /support-semantic/_search
+{
+  "query": {
+    "neural": {
+      "passage": {
+        "query_text": "pump won't start",
+        "k": 10
+      }
+    }
+  }
+}</pre><p>The field already contains the model reference. The semantic field also supports a neural query with sparse models.</p></article>
+    </div>
+  </section>
+  <section id="hybrid">
+    <h2>Hybrid search</h2>
+    <div class="request"><strong>Customer query</strong>“P-17 pump won't start”</div>
+    <div class="split">
+      <div class="visual-card"><h3>Keyword branch</h3><div class="node"><strong>match → BM25</strong><small>Exact error code and words</small></div></div>
+      <div class="visual-card"><h3>Neural branch</h3><div class="node model"><strong>neural → similarity</strong><small>Meaning of the failure</small></div></div>
+    </div>
+    <div class="sequence">
+      <div class="node"><strong>Two sets of scores</strong><small>Different numerical scales</small></div>
+      <div class="node model"><strong>Search pipeline</strong><small>Normalize, then combine</small></div>
+      <div class="node data"><strong>One ranked list</strong><small>Return best candidates</small></div>
+    </div>
+    <h3>Experiment with weights</h3>
+    <p>Illustrative scores for three documents returned by both clauses, normalized separately using min-max. Move the slider to change which evidence contributes most to the final score.</p>
+    <div class="visual-card">
+      <div class="weight">
+        <label for="lexical-weight"><strong>Keyword weight</strong></label>
+        <output id="weight-value" for="lexical-weight"></output>
+        <input type="range" id="lexical-weight" min="0" max="100" value="50" step="5">
+        <div class="ends"><span>Semantic only</span><span>Keyword only</span></div>
+      </div>
+      <div class="legend"><span><i class="key lexical"></i>Keyword contribution</span><span><i class="key semantic-score"></i>Semantic contribution</span></div>
+      <div id="ranks" aria-live="polite"></div>
+      <p id="rank-summary"></p>
+    </div>
+    <details class="details"><summary>Raw scores and normalization</summary>
+      <div class="table-wrap"><table><thead><tr><th>Passage</th><th>Raw BM25</th><th>Raw neural</th><th>Normalized BM25</th><th>Normalized neural</th></tr></thead><tbody id="raw-scores"></tbody></table></div>
+      <p>Min-max rescales each branch using its minimum and maximum. A weighted arithmetic mean adds the normalized contributions. Actual scores depend on the query, model, index and retrieved candidates.</p>
+    </details>
+    <div class="visual-grid">
+      <article class="visual-card"><h3>Configure the search pipeline</h3>
+      <p>Serverless documents min-max and L2 normalization and arithmetic, geometric or harmonic mean combination. This example uses the weighted arithmetic mean.</p>
+      <pre class="compact-code">PUT /_search/pipeline/support-hybrid
+{
+  "phase_results_processors": [{
+    "normalization-processor": {
+      "normalization": { "technique": "min_max" },
+      "combination": {
+        "technique": "arithmetic_mean",
+        "parameters": { "weights": [0.5, 0.5] }
+      }
+    }
+  }]
+}</pre></article>
+      <article class="visual-card"><h3>Apply the pipeline to the hybrid query</h3>
+      <pre class="compact-code">POST /support-explicit/_search?search_pipeline=support-hybrid
+{
+  "query": {
+    "hybrid": {
+      "queries": [
+        { "match": { "passage": "P-17 pump won't start" } },
+        { "neural": {
+          "passage_vector": {
+            "query_text": "P-17 pump won't start",
+            "model_id": "&lt;model-id&gt;",
+            "k": 10
+          }
+        }}
+      ]
+    }
+  }
+}</pre>
+      <p>The weights correspond to the clauses in the listed order. The search pipeline operates on retrieval scores, while the ingest pipeline generates stored embeddings.</p></article>
+    </div>
+  </section>
+  <template id="decision-content">
+    <div class="visual-grid">
+      <article class="visual-card"><h3>Application already computes embeddings</h3><div class="sequence"><div class="node model"><strong>Application invokes model</strong></div><div class="node data"><strong>Store and query vectors</strong></div></div><p>Use direct vector queries when the application owns embedding generation.</p></article>
+      <article class="visual-card"><h3>OpenSearch should embed incoming text</h3><div class="sequence"><div class="node"><strong>Raw document / query</strong></div><div class="node model"><strong>Connector + model</strong></div><div class="node data"><strong>Neural search</strong></div></div><p>Use a semantic field for a simpler mapping or an explicit ingest pipeline when you need control over document processing.</p></article>
+      <article class="visual-card"><h3>Exact product IDs and natural language</h3><div class="sequence"><div class="node"><strong>BM25 + neural</strong></div><div class="node model"><strong>Normalize and combine</strong></div><div class="node data"><strong>Hybrid results</strong></div></div><p>Weights can emphasize precise codes or semantic relevance. Tune using representative queries and retrieval-quality metrics.</p></article>
+    </div>
+    <p>For RAG, send the selected passages to the generative model as context. Retrieval and answer generation are separate steps.</p>
+  </template>
+  <section id="service-limits">
+    <h2>Exam traps &amp; troubleshooting</h2>
+    <div class="table-wrap"><table><thead><tr><th>Symptom or requirement</th><th>What to check</th></tr></thead><tbody>
+      <tr><th>Collection API returns 403</th><td>Check <code>aoss:APIAccessAll</code>, the data access policy, network access and request signing with <code>aoss</code>.</td></tr>
+      <tr><th>Connector creation fails</th><td>Verify <code>iam:PassRole</code>, ML creation access, connector role trust and endpoint permissions.</td></tr>
+      <tr><th>Semantic mapping reports missing model config</th><td>Add model metadata using <code>PUT /_plugins/_ml/models/&lt;model-id&gt;</code> before creating the mapping. Check dimension and distance metric.</td></tr>
+      <tr><th>Ingestion reports model prediction failure</th><td>Test the deployed model, check remote invocation permissions and inspect individual bulk results. A document whose semantic embedding fails is rejected, while other valid documents can succeed.</td></tr>
+      <tr><th>New document or pipeline appears missing</th><td>Serverless documentation allows up to 15 seconds before recent vector changes or newly created pipelines become visible. Allow for propagation and retry.</td></tr>
+      <tr><th>Local model deployment</th><td>Serverless requires remotely hosted models via connectors. Managed OpenSearch domain model support varies with configuration and version.</td></tr>
+      <tr><th>Removing a deployed model</th><td>Undeploy it first, then delete it using the appropriate model permissions.</td></tr>
+    </tbody></table></div>
+  </section>
+  <footer id="practice">
+    <h2>Practice &amp; sources</h2>
+    <details class="details"><summary>A developer can access the Serverless collection but connector creation fails when passing a role. Which permission is missing?</summary><p>Check <code>iam:PassRole</code> on the connector role. The caller also needs model creation rights in the data access policy.</p></details>
+    <details class="details"><summary>How can Serverless generate dense embeddings without a separately configured ingest pipeline?</summary><p>Register and deploy a remote dense model with matching metadata. Map a field as <code>semantic</code> with its model ID in a Vector Search collection.</p></details>
+    <details class="details"><summary>Both BM25 and vector search retrieve promising results, but raw scores have different scales. How can you merge them?</summary><p>Use a hybrid query with a search pipeline that normalizes each clause's scores and combines them. The ingest pipeline handles document transformations.</p></details>
+    <details class="details"><summary>The connector works in a managed domain, but the same request fails in Serverless. Which changes should you inspect?</summary><p>Use the Serverless ML service principal in the role trust policy, sign collection requests with <code>aoss</code>, and grant Serverless data access rules. The managed domain's Dashboards role-mapping step is unnecessary in Serverless.</p></details>
+    <h3>AWS documentation</h3>
+    <ul>
+      <li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ml-amazon-connector.html">ML connectors for AWS services</a></li>
+      <li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-configure-neural-search.html">Configure Neural Search and Hybrid Search on OpenSearch Serverless</a></li>
+      <li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-configure-machine-learning.html">Configure ML on OpenSearch Serverless</a></li>
+      <li><a href="https://docs.opensearch.org/latest/search-plugins/search-pipelines/normalization-processor/">Normalization processor</a></li>
+    </ul>
+    <p>Related guides · <a href="search-strategies.html">Search strategies</a> · <a href="opensearch-indexing-and-tuning.html">OpenSearch indexing and tuning</a> · <a href="embedding-dimensions.html">Embedding dimensions</a></p>
+  </footer>
+</main>
+<script src="guide-practice.js"></script>
+<script>
+  document.getElementById('concept').append(document.getElementById('overview-content').content);
+  document.getElementById('decision').append(document.getElementById('decision-content').content);
+
+  function selectButtons(groupId, render, initial = 0) {
+    const buttons = [...document.querySelectorAll('#' + groupId + ' button')];
+    function select(index) {
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+      render(index);
+    }
+    buttons.forEach((button, index) => button.addEventListener('click', () => select(index)));
+    select(initial);
+  }
+
+  const stages = [
+    { title:'Prepare remote inference', input:'Admin creates a connector and registers the remote model.',
+      nodes:[['Admin','Create and pass role',''],['Connector','Endpoint + IAM role','model'],['Model ID','Registered and deployed','data']],
+      detail:'The connector describes the remote request. Registration provides an OpenSearch model ID for later inference.' },
+    { title:'Ingest support article', input:'“P-17 pump motor fails to start.”',
+      nodes:[['OpenSearch','Receive document',''],['Connector → embedding service','Convert passage to vector','model'],['Index','Store text and vector','data']],
+      detail:'A text_embedding processor or a semantic field invokes the remote model. The original text stays available for retrieval.' },
+    { title:'Search by meaning', input:'“pump won’t start”',
+      nodes:[['neural','Query text',''],['Connector → same embedding model','Generate query vector','model'],['Vector index','Rank similar passages','data']],
+      detail:'The query is embedded using the same configuration as the stored passages. Similar meanings can match even when words differ.' },
+    { title:'Search with exact terms and meaning', input:'“P-17 pump won’t start”',
+      nodes:[['Parallel clauses','BM25 + neural',''],['Search pipeline','Normalize and combine scores','model'],['Ranked results','Best passages','data']],
+      detail:'The keyword branch detects the error code; the neural branch detects the failure meaning. The search pipeline combines their scores.' }
+  ];
+  selectButtons('stages', index => {
+    const stage = stages[index];
+    document.getElementById('stage-title').textContent = stage.title;
+    document.getElementById('stage-input').textContent = stage.input;
+    document.getElementById('stage-detail').textContent = stage.detail;
+    const nodes = stage.nodes.map(([title, caption, kind]) => {
+      const node = document.createElement('div');
+      node.className = 'node ' + kind;
+      const heading = document.createElement('strong');
+      heading.textContent = title;
+      const sub = document.createElement('small');
+      sub.textContent = caption;
+      node.append(heading, sub);
+      return node;
+    });
+    document.getElementById('stage-flow').replaceChildren(...nodes);
+  });
+
+  const targets = [
+    {
+      name:'Amazon Bedrock', runtime:'Bedrock Runtime · Titan Text Embeddings V2',
+      permission:'bedrock:InvokeModel', service:'bedrock',
+      url:'https://bedrock-runtime.<region>.amazonaws.com/model/amazon.titan-embed-text-v2:0/invoke',
+      input:'inputText, with dimensions matching the registered configuration'
+    },
+    {
+      name:'Amazon SageMaker AI', runtime:'SageMaker Runtime · deployed embedding endpoint',
+      permission:'sagemaker:InvokeEndpoint (and InvokeEndpointAsync if using async invocation)', service:'sagemaker',
+      url:'https://runtime.sagemaker.<region>.amazonaws.com/endpoints/<endpoint-name>/invocations',
+      input:'Request body follows the hosted model’s inference contract'
+    }
+  ];
+  selectButtons('targets', index => {
+    for (const [field, value] of Object.entries(targets[index])) {
+      document.getElementById('target-' + field).textContent = value;
+    }
+  });
+
+  const deployments = [
+    {
+      'caller-action':'es:ESHttpPost for connector creation',
+      'search-resource':'Managed domain',
+      'resource-access':'Domain access policy + fine-grained access control if configured',
+      'role-trust':'opensearchservice.amazonaws.com or es.amazonaws.com',
+      'signing-service':'es',
+      'search-auth':'Map the creator IAM role to ml_full_access when fine-grained access control is enabled.'
+    },
+    {
+      'caller-action':'aoss:APIAccessAll',
+      'search-resource':'Serverless collection',
+      'resource-access':'Data access policy for model, pipeline and index operations',
+      'role-trust':'ml.opensearchservice.amazonaws.com',
+      'signing-service':'aoss',
+      'search-auth':'Use Serverless data access policies. Dashboards backend role mapping is not required.'
+    }
+  ];
+  selectButtons('deployments', index => {
+    for (const [id, value] of Object.entries(deployments[index])) {
+      document.getElementById(id).textContent = value;
+    }
+  }, 1);
+
+  const passages = [
+    { name:'A · P-17 parts and error-code reference', keyword:12, neural:0.72 },
+    { name:'B · Troubleshooting a pump motor that fails to start', keyword:4, neural:0.96 },
+    { name:'C · P-17 pump motor startup troubleshooting', keyword:11, neural:0.93 }
+  ];
+  const normalized = passages.map(passage => {
+    const normalize = field => {
+      const scores = passages.map(doc => doc[field]);
+      const min = Math.min(...scores);
+      const max = Math.max(...scores);
+      return (passage[field] - min) / (max - min);
+    };
+    return { ...passage, keywordNorm:normalize('keyword'), neuralNorm:normalize('neural') };
+  });
+  const rawScores = document.getElementById('raw-scores');
+  for (const passage of normalized) {
+    const row = document.createElement('tr');
+    for (const value of [passage.name, passage.keyword.toFixed(1), passage.neural.toFixed(2), passage.keywordNorm.toFixed(3), passage.neuralNorm.toFixed(3)]) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.append(cell);
+    }
+    rawScores.append(row);
+  }
+  const slider = document.getElementById('lexical-weight');
+  function rank() {
+    const weight = Number(slider.value) / 100;
+    document.getElementById('weight-value').textContent = slider.value + '% / ' + (100 - Number(slider.value)) + '% semantic';
+    const scores = normalized.map(passage => {
+      const lexical = passage.keywordNorm * weight;
+      const semantic = passage.neuralNorm * (1 - weight);
+      return { ...passage, lexical, semantic, combined:lexical + semantic };
+    }).sort((a, b) => b.combined - a.combined);
+    const rows = scores.map((passage, i) => {
+      const row = document.createElement('div');
+      row.className = 'rank-item';
+      const position = document.createElement('strong');
+      position.textContent = i + 1;
+      const name = document.createElement('span');
+      name.textContent = passage.name;
+      const score = document.createElement('span');
+      score.className = 'score';
+      score.textContent = passage.combined.toFixed(3);
+      const track = document.createElement('div');
+      track.className = 'track';
+      track.setAttribute('role', 'img');
+      track.setAttribute('aria-label', 'Keyword contribution ' + passage.lexical.toFixed(3) + ', semantic contribution ' + passage.semantic.toFixed(3));
+      for (const [kind, value] of [['lexical', passage.lexical], ['semantic-score', passage.semantic]]) {
+        const bar = document.createElement('span');
+        bar.className = kind;
+        bar.style.width = (100 * value) + '%';
+        track.append(bar);
+      }
+      row.append(position, name, score, track);
+      return row;
+    });
+    document.getElementById('ranks').replaceChildren(...rows);
+    document.getElementById('rank-summary').textContent = 'Top result · ' + scores[0].name;
+  }
+  slider.addEventListener('input', rank);
+  rank();
+</script>
+</body>
+</html>

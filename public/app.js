@@ -333,6 +333,7 @@ const visualGuides = [
   { id: 'search-strategies', label: 'Search strategies' },
   { id: 'embedding-dimensions', label: 'Embedding dimensions & storage' },
   { id: 'opensearch-indexing-and-tuning', label: 'OpenSearch indexing and tuning' },
+  { id: 'opensearch-neural-search', label: 'OpenSearch ML connectors & neural search' },
   { id: 'step-functions', label: 'AWS Step Functions' },
   { id: 'api-gateway', label: 'Amazon API Gateway' },
 
@@ -346,6 +347,8 @@ const visualGuides = [
   { id: 'knowledge-bases-and-rag', label: 'Knowledge Bases & RAG' },
   { id: 'evaluation-and-observability', label: 'Evaluation & observability' },
   { id: 'inference-delivery-and-capacity', label: 'Inference delivery & capacity' },
+  { id: 'llm-caching', label: 'LLM caching' },
+  { id: 's3-event-notifications', label: 'S3 event notifications' },
   { id: 'api-networking-and-workflows', label: 'API, networking & workflows' },
   { id: 'document-processing-and-ingestion', label: 'Document processing' },
   { id: 'model-hosting-and-release', label: 'Model hosting & release' },
@@ -355,9 +358,9 @@ const visualGuides = [
 ];
 
 const guideGroups = [
-  ['Search & RAG', ['search-strategies', 'embedding-dimensions', 'opensearch-indexing-and-tuning', 'knowledge-bases-and-rag', 'chunking-strategies', 'document-processing-and-ingestion']],
-  ['APIs & workflows', ['api-gateway', 'step-functions', 'api-networking-and-workflows', 'converse-vs-invoke', 'agentcore-and-tool-integration']],
-  ['Models & inference', ['nova-models', 'inference-parameters', 'inference-delivery-and-capacity', 'model-hosting-and-release', 'foundation-model-customization', 'sagemaker-inference-optimization']],
+  ['Search & RAG', ['search-strategies', 'embedding-dimensions', 'opensearch-indexing-and-tuning', 'opensearch-neural-search', 'knowledge-bases-and-rag', 'chunking-strategies', 'document-processing-and-ingestion']],
+  ['APIs & workflows', ['api-gateway', 'step-functions', 'api-networking-and-workflows', 's3-event-notifications', 'converse-vs-invoke', 'agentcore-and-tool-integration']],
+  ['Models & inference', ['nova-models', 'inference-parameters', 'inference-delivery-and-capacity', 'llm-caching', 'model-hosting-and-release', 'foundation-model-customization', 'sagemaker-inference-optimization']],
   ['Security & identity', ['iam-policies-and-scp', 'cognito-vs-identity-center', 'bedrock-guardrails']],
   ['Evaluation', ['evaluation-and-observability']],
 ];

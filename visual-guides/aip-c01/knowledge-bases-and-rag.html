@@ -3,16 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Knowledge Bases and RAG troubleshooting | AIP-C01</title>
+  <title>Knowledge Bases and RAG troubleshooting</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <script src="guide-practice.js" defer></script>
-<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body>
 <main>
   <header>
     <h1>Knowledge Bases and RAG troubleshooting</h1>
     <p class="intro">Follow a maintenance manual from extraction to the answer. Fix the first stage where the required information disappears.</p>
   </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_KnowledgeBaseVectorSearchConfiguration.html">Knowledge Bases retrieval</a></th><td>Default up to 5 chunks; numberOfResults maximum 100. Hierarchical chunking can return fewer parent results.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-chunking.html">Chunking</a></th><td>Hierarchical retrieval replaces matching children with parents. Audio/video chunk duration can be 1–30 seconds, default 5 seconds. Check parser and embedding support.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-multimodal-troubleshooting.html">Multimodal Knowledge Bases</a></th><td>File limits depend on parser and embedding model. Troubleshooting guidance lists 1.5 GB video, 1 GB audio for Nova embeddings and 1.5 GB for BDA. Check current modality support.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/webcrawl-data-source-connector.html">Web crawler</a></th><td>New connectors for customer-managed knowledge bases are no longer supported from September 30, 2026. Existing connectors continue; consider managed Knowledge Bases for new connectors.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html">OpenSearch vectors</a></th><td>Dimension limits depend on engine and version. Current vector search documentation lists up to 16,000 dimensions; check the selected engine and collection. Match index dimensions to the embedding model.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
 <section>
   <h2>Extract, index, retrieve, answer</h2>
   <div class="visual-grid">

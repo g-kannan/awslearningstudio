@@ -3,16 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Inference delivery, capacity and caching | AIP-C01</title>
+  <title>Inference delivery, capacity and caching</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <script src="guide-practice.js" defer></script>
-<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body>
 <main>
   <header>
     <h1>Inference delivery, capacity and caching</h1>
     <p class="intro">Choose the API by when the caller needs the result, then choose capacity and caching by the workload’s constraints.</p>
   </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">Prompt caching</a></th><td>Default TTL 5 minutes; selected models support 1 hour. Minimum tokens and checkpoint count vary by model. Cache hits are not guaranteed.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
 <section>
   <h2>Choose a delivery mode</h2>
   <div class="visual-grid">

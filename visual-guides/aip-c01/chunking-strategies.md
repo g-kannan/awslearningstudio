@@ -130,6 +130,14 @@ flowchart TD
 | Keep each business policy clause intact and attach its policy ID to metadata. | **Custom Lambda** | Application-specific segmentation and metadata. |
 | Establish a baseline without configuring segmentation parameters. | **Default** | Bedrock supplies standard chunking. |
 
+## Limits and gotchas
+
+- Knowledge Bases returns up to five results by default. `numberOfResults` can be set up to 100. Hierarchical chunking can return fewer parents than the requested number of children.
+- Audio and video chunk durations can be configured from 1 to 30 seconds where supported. The default is 5 seconds.
+- Check the parser first when tables or figures disappear. Changing chunk size cannot restore content lost during parsing.
+
+See [retrieval configuration](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_KnowledgeBaseVectorSearchConfiguration.html) and [chunking limits](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-chunking.html).
+
 ## Practice in this repository
 
 The [PDF RAG example](../../rag/README.md#parsing-and-chunking) implements fixed, hierarchical and semantic strategies in Lambda using a custom ingestion pipeline.

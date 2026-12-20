@@ -3,16 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AgentCore and tool integration | AIP-C01</title>
+  <title>AgentCore and tool integration</title>
   <link rel="stylesheet" href="comparison-guide.css">
   <script src="guide-practice.js" defer></script>
-<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script></head>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
 <body>
 <main>
   <header>
     <h1>AgentCore and tool integration</h1>
     <p class="intro">Choose the component by who is calling, what the agent delegates and where the code runs.</p>
   </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-lifecycle-settings.html">AgentCore Runtime</a></th><td>MicroVM default idle timeout 15 minutes, maximum lifetime 8 hours. Lifecycle settings are configurable; capacity-provider runtimes have different limits up to 14 days.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
 <section>
   <h2>Runtime, Gateway and Identity</h2>
   <div class="visual-grid">

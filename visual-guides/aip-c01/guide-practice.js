@@ -23,6 +23,30 @@ if (guideHeader) {
   guideHeader.append(themeToggle);
 }
 const sections = [...main.querySelectorAll(':scope > section, :scope > footer')];
+// Assign legacy fragment IDs before changing reading order.
+sections.forEach((panel, i) => panel.id ||= 'guide-section-' + (i + 1));
+const limits = main.querySelector('#service-limits');
+if (sections.includes(limits)) {
+  sections.splice(sections.indexOf(limits), 1);
+  const practice = sections.find(panel => panel.matches('footer') || /practice|quiz|references/i.test(panel.querySelector('h2').textContent));
+  sections.splice(practice ? sections.indexOf(practice) : sections.length, 0, limits);
+  main.insertBefore(limits, practice || null);
+}
+function newPanel(id, title) {
+  const panel = document.createElement('section');
+  panel.id = id;
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  panel.append(heading);
+  return panel;
+}
+const conceptPanel = newPanel('concept', 'Concept');
+const decisionPanel = newPanel('decision', 'When to use');
+sections[0].before(conceptPanel);
+const beforeExam = sections.includes(limits) ? limits : sections.at(-1);
+beforeExam.before(decisionPanel);
+sections.splice(sections.indexOf(beforeExam), 0, decisionPanel);
+sections.unshift(conceptPanel);
 if (sections.length > 1) {
   const tabs = document.createElement('div');
   tabs.className = 'section-tabs';
@@ -34,7 +58,7 @@ if (sections.length > 1) {
     section.id ||= `guide-section-${index + 1}`;
     button.id = `guide-tab-${index + 1}`;
     button.type = 'button';
-    button.textContent = heading.textContent;
+    button.textContent = section === limits ? 'Exam traps & limits' : heading.textContent;
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-controls', section.id);
     section.setAttribute('role', 'tabpanel');
