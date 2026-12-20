@@ -14,3 +14,6 @@ main > :is(section, footer) :is(thead th, .note, details[open] summary) { backgr
 body[data-theme='dark'] { --section-surface: #19212f; }
 body[data-theme='dark'] .section-tabs button:not([aria-selected='true']),
 body[data-theme='dark'] main > :is(section, footer) :is(thead th, .note, details[open] summary) { background: var(--section-surface) !important; color: #e6ebf5 !important; }
+
+.example-code { overflow: auto; padding: 16px; border-radius: 9px; background: #152936; color: #e6f0f3; }
+.example-code code { font: 13px/1.5 ui-monospace, Consolas, monospace; }

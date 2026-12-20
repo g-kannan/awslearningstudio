@@ -14,7 +14,52 @@
 <tr><th scope="row">k and size</th><td>Neighbors and returned results</td><td>Check engine and shard semantics</td></tr>
 <tr><th scope="row">refresh_interval</th><td>Search visibility cadence</td><td>Longer intervals delay visibility</td></tr>
 </tbody></table></div></section>
-<section><h2>Retrieval troubleshooting</h2><div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Approach</th><th>Verify</th></tr></thead><tbody>
+<section id="efficient-filter-code"><h2>Efficient k-NN filtering example</h2><p>Place the filter inside the k-NN clause with a supported engine. This example uses a two-dimensional Lucene HNSW index for illustration. Use your embedding model’s actual dimension and query vector.</p><h3>Create the index</h3><pre class="example-code"><code>PUT /rag-docs
+{
+  &quot;settings&quot;: {
+    &quot;index&quot;: {
+      &quot;knn&quot;: true
+    }
+  },
+  &quot;mappings&quot;: {
+    &quot;properties&quot;: {
+      &quot;embedding&quot;: {
+        &quot;type&quot;: &quot;knn_vector&quot;,
+        &quot;dimension&quot;: 2,
+        &quot;method&quot;: {
+          &quot;name&quot;: &quot;hnsw&quot;,
+          &quot;engine&quot;: &quot;lucene&quot;,
+          &quot;space_type&quot;: &quot;cosinesimil&quot;
+        }
+      },
+      &quot;tenant_id&quot;: {
+        &quot;type&quot;: &quot;keyword&quot;
+      },
+      &quot;text&quot;: {
+        &quot;type&quot;: &quot;text&quot;
+      }
+    }
+  }
+}</code></pre><h3>Search one tenant</h3><pre class="example-code"><code>POST /rag-docs/_search
+{
+  &quot;size&quot;: 3,
+  &quot;query&quot;: {
+    &quot;knn&quot;: {
+      &quot;embedding&quot;: {
+        &quot;vector&quot;: [
+          0.8,
+          0.6
+        ],
+        &quot;k&quot;: 3,
+        &quot;filter&quot;: {
+          &quot;term&quot;: {
+            &quot;tenant_id&quot;: &quot;tenant-a&quot;
+          }
+        }
+      }
+    }
+  }
+}</code></pre><aside class="note"><p>Derive tenant_id from the authenticated caller on the server. The filter narrows the search to matching documents. Configure access controls separately. The example assumes documents have already been indexed with matching vectors.</p></aside><p><a href="https://docs.opensearch.org/latest/vector-search/filter-search-knn/efficient-knn-filtering/" target="_blank" rel="noopener">OpenSearch efficient filtering documentation</a></p></section><section><h2>Retrieval troubleshooting</h2><div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Approach</th><th>Verify</th></tr></thead><tbody>
 <tr><th scope="row">Few results after filtering</th><td>Efficient filtering inside supported k-NN queries</td><td>Compare with post-filtering</td></tr>
 <tr><th scope="row">Exact IDs and semantic meaning</th><td>Hybrid keyword and vector search</td><td>Tune search pipeline normalization and weights</td></tr>
 <tr><th scope="row">Missing neighbors</th><td>Compare ANN with exact search</td><td>Tune search breadth and measure recall</td></tr>

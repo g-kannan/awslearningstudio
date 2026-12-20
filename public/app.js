@@ -330,6 +330,8 @@ function renderSidebar() {
 }
 
 const visualGuides = [
+  { id: 'search-strategies', label: 'Search strategies' },
+  { id: 'embedding-dimensions', label: 'Embedding dimensions & storage' },
   { id: 'opensearch-indexing-and-tuning', label: 'OpenSearch indexing and tuning' },
   { id: 'step-functions', label: 'AWS Step Functions' },
   { id: 'api-gateway', label: 'Amazon API Gateway' },
@@ -353,7 +355,7 @@ const visualGuides = [
 ];
 
 const guideGroups = [
-  ['Search & RAG', ['opensearch-indexing-and-tuning', 'knowledge-bases-and-rag', 'chunking-strategies', 'document-processing-and-ingestion']],
+  ['Search & RAG', ['search-strategies', 'embedding-dimensions', 'opensearch-indexing-and-tuning', 'knowledge-bases-and-rag', 'chunking-strategies', 'document-processing-and-ingestion']],
   ['APIs & workflows', ['api-gateway', 'step-functions', 'api-networking-and-workflows', 'converse-vs-invoke', 'agentcore-and-tool-integration']],
   ['Models & inference', ['nova-models', 'inference-parameters', 'inference-delivery-and-capacity', 'model-hosting-and-release', 'foundation-model-customization', 'sagemaker-inference-optimization']],
   ['Security & identity', ['iam-policies-and-scp', 'cognito-vs-identity-center', 'bedrock-guardrails']],

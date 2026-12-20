@@ -6,6 +6,8 @@ Quick comparisons for AWS certification revision.
 
 | Topic | What it compares |
 | --- | --- |
+| [Search strategies](aip-c01/search-strategies.html) | Interactive semantic, keyword, hybrid, reranking and filtering comparisons with exam practice |
+| [Embedding dimensions and storage](aip-c01/embedding-dimensions.html) | Interactive storage calculator, dimensionality reduction, quantization and AWS model sizes |
 | [Chunking strategies](aip-c01/chunking-strategies.html) · [Markdown notes](aip-c01/chunking-strategies.md) | Default, fixed-size, semantic, hierarchical and custom chunking. Diagnose extraction and retrieval issues. |
 | [Inference parameters](aip-c01/inference-parameters.html) | Next-token sampling, output limits, stop sequences and response truncation |
 | [Converse vs InvokeModel](aip-c01/converse-vs-invoke.html) | Request formats, streaming, Nova video from S3 and prompt checkpoints |

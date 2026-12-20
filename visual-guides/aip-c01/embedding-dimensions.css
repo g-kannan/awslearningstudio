@@ -1,0 +1,36 @@
+.dimension-figure {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--section-color, var(--accent));
+}
+.dimension-figure svg { display: block; width: 100%; max-width: 550px; margin: auto; }
+.dimension-figure figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.dimension-controls, .dimension-results { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.dimension-controls label, .dimension-results > div {
+  flex: 1 1 150px;
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 650;
+}
+.dimension-controls :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: inherit;
+}
+.dimension-results > div { border-inline-start: 4px solid var(--section-color, var(--accent)); }
+.dimension-results span { color: var(--muted); }
+.dimension-results strong { font-size: clamp(19px, 3vw, 28px); overflow-wrap: anywhere; }
+.example-code { overflow: auto; padding: 16px; border-radius: 9px; background: #152936; color: #e6f0f3; }
