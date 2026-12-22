@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amazon S3 event notification targets</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <link rel="stylesheet" href="guide-colors.css">
+  <link rel="stylesheet" href="guide-icons.css">
+  <link rel="stylesheet" href="concept-diagrams.css">
+  <script src="guide-icons.js" defer></script>
+  <script src="guide-practice.js" defer></script>
+  <script src="s3-event-notifications.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Amazon S3 event notification targets</h1>
+    <p class="intro">Choose SQS, SNS, Lambda or EventBridge based on who needs the event and how processing should behave.</p>
+  </header>
+  <section id="routing">
+    <h2>Explore the event routes</h2>
+    <p>Imagine a document lands in an S3 bucket. Select a destination to see what happens next.</p>
+    <label for="target"><strong>Notification target</strong></label>
+    <select id="target">
+      <option value="sqs">Amazon SQS</option>
+      <option value="sns">Amazon SNS</option>
+      <option value="lambda">AWS Lambda</option>
+      <option value="eventbridge">Amazon EventBridge</option>
+    </select>
+    <article class="visual-card" id="route-result" aria-live="polite">
+      <h3 id="route-title">Buffer work in a queue</h3>
+      <ol class="visual-steps" id="route-steps">
+        <li><strong>Source</strong><span>S3 object created</span></li>
+        <li><strong>Queue</strong><span>Standard SQS queue</span></li>
+        <li><strong>Consumer</strong><span>Worker polls and deletes after success</span></li>
+      </ol>
+      <p id="route-detail">Use when workers need to absorb bursts or control processing rate. Lambda can poll the queue through an event source mapping.</p>
+    </article>
+  </section>
+  <section id="compare">
+    <h2>Compare the four targets</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Target</th><th scope="col">Choose it for</th><th scope="col">Key behavior</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">SQS</th><td>Durable work backlog and rate control</td><td>Consumers poll. Direct S3 notifications support standard queues only. Configure visibility timeout, retries and a dead-letter queue (DLQ).</td></tr>
+        <tr><th scope="row">SNS</th><td>Fan-out to multiple subscribers</td><td>Pushes to subscriptions such as SQS, Lambda or email. Direct S3 notifications support standard topics only.</td></tr>
+        <tr><th scope="row">Lambda</th><td>Run a function on each matching event</td><td>S3 invokes asynchronously. Configure function permissions, retries and an on-failure destination or DLQ. Consider concurrency limits.</td></tr>
+        <tr><th scope="row">EventBridge</th><td>Content-based routing to multiple targets</td><td>Enable delivery to EventBridge on the bucket, then create rules on the default event bus. Rules can route to SQS FIFO with required message group configuration.</td></tr>
+      </tbody>
+    </table></div>
+    <aside class="note"><p>Each direct notification configuration has one destination. A bucket can have multiple configurations with non-overlapping event and key filters. EventBridge can coexist with direct notifications.</p></aside>
+  </section>
+  <section id="configure">
+    <h2>Configure a bucket notification</h2>
+    <ol>
+      <li>Create the destination in the bucket’s AWS Region. For direct delivery, grant S3 permission to publish to the queue or topic, or invoke the function.</li>
+      <li>In the S3 console, open the bucket, choose <strong>Properties → Event notifications → Create event notification</strong>, and select the event type and destination.</li>
+      <li>Optionally filter object keys by prefix or suffix, such as <code>incoming/</code> and <code>.pdf</code>. Filters do not support wildcards.</li>
+      <li>Upload a matching object and inspect the destination. For EventBridge, enable it in bucket properties and create a matching rule separately.</li>
+    </ol>
+    <h3>Example SQS queue policy</h3>
+    <p>Replace the queue ARN, bucket name and account ID with your values. Attach this resource policy to the queue.</p>
+    <pre><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Service": "s3.amazonaws.com" },
+    "Action": "sqs:SendMessage",
+    "Resource": "arn:aws:sqs:us-east-1:111122223333:uploads",
+    "Condition": {
+      "ArnEquals": { "aws:SourceArn": "arn:aws:s3:::example-uploads" },
+      "StringEquals": { "aws:SourceAccount": "111122223333" }
+    }
+  }]
+}</code></pre>
+    <p>SNS uses a topic policy with <code>sns:Publish</code>. Lambda uses a resource-based policy granting <code>lambda:InvokeFunction</code> to S3 with source restrictions. For customer-managed KMS keys, check key policies for the required service permissions.</p>
+    <h3>Example EventBridge rule pattern</h3>
+    <p>Match object creation events for one bucket. Add a target and its required permissions to the rule.</p>
+    <pre><code>{
+  "source": ["aws.s3"],
+  "detail-type": ["Object Created"],
+  "detail": {
+    "bucket": { "name": ["example-uploads"] }
+  }
+}</code></pre>
+  </section>
+  <section id="delivery">
+    <h2>Delivery and troubleshooting</h2>
+    <ul>
+      <li><strong>Duplicates and ordering.</strong> S3 notifications are designed for at-least-once delivery and can arrive out of order. Make handlers idempotent. For events on the same key, compare the S3 sequencer where present; left-pad shorter hexadecimal values before comparing.</li>
+      <li><strong>Message format.</strong> Direct S3 messages use a <code>Records</code> array, with URL-encoded object keys. The S3 test event has a different shape. EventBridge uses its own envelope and <code>detail</code>. SNS can wrap the S3 message in its notification envelope.</li>
+      <li><strong>Unable to validate destination.</strong> Check Region, resource policies, KMS permissions and all existing destinations. S3 validates destination permissions when saving the bucket notification configuration.</li>
+      <li><strong>Recursive processing.</strong> Write outputs to a separate bucket or outside the input prefix to avoid triggering the same workflow again.</li>
+      <li><strong>Observe failures.</strong> Monitor queue age and depth, Lambda errors and throttles, and EventBridge failed invocations. Configure retry and dead-letter handling for the relevant delivery path. Enable S3 access logging or CloudTrail data events as appropriate.</li>
+      <li><strong>Cost.</strong> Include SQS requests, SNS delivery, EventBridge events and Lambda execution in estimates. Fan-out and retries can multiply downstream usage.</li>
+    </ul>
+  </section>
+  <section id="practice">
+    <h2>Practice</h2>
+    <details><summary>Uploads spike overnight. Workers must process at a controlled rate. Which route?</summary><p>S3 → SQS → workers. The queue buffers work and consumers control processing rate.</p></details>
+    <details><summary>Three independent systems need each upload notification. Which route?</summary><p>S3 → SNS → three subscriptions. SQS queues per subscriber provide independent backlogs.</p></details>
+    <details><summary>Route events by fields to different AWS services and send some to a FIFO queue. Which route?</summary><p>S3 → EventBridge → rules and targets. Configure the FIFO target’s message group ID. FIFO delivery does not restore the original S3 event order.</p></details>
+    <details><summary>A small function creates a thumbnail immediately after upload. Which route?</summary><p>S3 → Lambda is a simple choice. Use an input prefix and write thumbnails outside it to prevent recursion.</p></details>
+  </section>
+  <footer>
+    <h2>AWS references</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html">Destinations and event types</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/grant-destinations-permissions-to-s3.html">Destination permissions</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventBridge.html">S3 and EventBridge</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-content-structure.html">Direct message structure</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/ev-events.html">EventBridge message structure</a></li>
+      <li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html">Key filters</a></li>
+      <li><a href="https://aws.amazon.com/s3/pricing/">S3 pricing</a> · <a href="https://aws.amazon.com/sqs/pricing/">SQS</a> · <a href="https://aws.amazon.com/sns/pricing/">SNS</a> · <a href="https://aws.amazon.com/eventbridge/pricing/">EventBridge</a> · <a href="https://aws.amazon.com/lambda/pricing/">Lambda</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

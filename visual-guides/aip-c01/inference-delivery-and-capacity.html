@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inference delivery, capacity and caching</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>Inference delivery, capacity and caching</h1>
+    <p class="intro">Choose the API by when the caller needs the result, then choose capacity and caching by the workload’s constraints.</p>
+  </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">Prompt caching</a></th><td>Default TTL 5 minutes; selected models support 1 hour. Minimum tokens and checkpoint count vary by model. Cache hits are not guaranteed.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section>
+  <h2>Choose a delivery mode</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Interactive</h3><ol class="visual-steps"><li><strong>Input</strong><span>One user request</span></li><li><strong>Process</strong><span>Converse or InvokeModel</span></li><li><strong>Output</strong><span>Completed response or streamed events</span></li></ol></article>
+<article class="visual-card"><h3>Asynchronous</h3><ol class="visual-steps"><li><strong>Input</strong><span>One supported long-running request</span></li><li><strong>Process</strong><span>StartAsyncInvoke → check status</span></li><li><strong>Output</strong><span>Result delivered to configured S3 location</span></li></ol></article>
+<article class="visual-card"><h3>Batch</h3><ol class="visual-steps"><li><strong>Input</strong><span>Multiple records in S3</span></li><li><strong>Process</strong><span>CreateModelInvocationJob</span></li><li><strong>Output</strong><span>Batch results in S3 after completion</span></li></ol></article>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Mode</th><th scope="col">API and result</th><th scope="col">Good fit</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Synchronous</th><td>Converse or InvokeModel returns the result in one response.</td><td>A caller needs the completed answer immediately.</td></tr>
+      <tr><th scope="row">Per-request stream</th><td>ConverseStream or InvokeModelWithResponseStream emits updates during one supported invocation.</td><td>A client should see partial output. The full response can still take longer to finish.</td></tr>
+      <tr><th scope="row">Asynchronous invocation</th><td>StartAsyncInvoke returns an invocation ARN. Use GetAsyncInvoke for status and read configured S3 output.</td><td>A supported task, such as video generation or long multimodal embedding, completes later.</td></tr>
+      <tr><th scope="row">Batch job</th><td>CreateModelInvocationJob starts an S3-backed job for many records. Check status and process the output files.</td><td>Overnight summarization or enrichment. Check model, Region, quotas and input requirements.</td></tr>
+    </tbody>
+  </table></div>
+  <p><a href="converse-vs-invoke.html">Compare Runtime request shapes</a> · <a href="api-networking-and-workflows.html#client-apis">Choose how to deliver outputs to clients</a></p>
+</section>
+<section>
+  <h2>Capacity, residency and time budgets</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Need</th><th scope="col">Choose or check</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Pay per request for variable volume</th><td>Start with supported on-demand inference. Watch invocation and token quotas and set a realistic output token cap.</td></tr>
+      <tr><th scope="row">Predictable capacity for a supported model</th><td>Evaluate Provisioned Throughput and its billing commitment. Check model eligibility and benchmark against your traffic.</td></tr>
+      <tr><th scope="row">More throughput across Regions with a geography requirement</th><td>Use a supported geographic system-defined inference profile and verify destination Regions and permission policies. A global profile can route across supported commercial Regions.</td></tr>
+      <tr><th scope="row">Tag and attribute use to an application</th><td>Create an application inference profile from a supported foundation model or a system-defined profile. The underlying source defines its routing scope.</td></tr>
+      <tr><th scope="row">Return within two seconds during a surge</th><td>Reserve time for the fallback. Enforce a deadline and retry throttles with backoff and jitter only while time remains. A profile can add headroom. Use a stored generic result when the personalization call cannot finish in time.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><p><strong>AWS behavior checked December 2026.</strong> System-defined profiles determine the destination set. Application profiles reference an existing source and offer no custom primary/secondary destination fields.</p></aside>
+</section>
+<section>
+  <h2>Choose what to cache</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Cache</th><th scope="col">Key or boundary</th><th scope="col">Check</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Model prompt prefix</th><td>Supported stable prompt blocks before a <code>cachePoint</code>.</td><td>Inspect read/write token metrics. Model minimums, TTL and request-field support vary.</td></tr>
+      <tr><th scope="row">Exact document result</th><td>Use a content digest plus settings that affect output, such as prompt version, model and authorized scope.</td><td>Use when identical document input should give the same stored result. Keep authorization consistent across cache reads and writes.</td></tr>
+      <tr><th scope="row">Semantic result</th><td>Look up similar queries with embeddings, a tested threshold, and matching access scope and versions.</td><td>Measure mistaken cache hits, expire stale entries and handle misses normally.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Practice</h2>
+  <details>
+    <summary>A storefront needs a full description within two seconds. Throttling rises at peak. How do you preserve the deadline?</summary>
+    <p>Set a request budget, reserve time for a stored fallback, and retry only within the remaining budget. Cross-Region inference can improve available headroom, but the client deadline still needs explicit handling.</p>
+  </details>
+  <details>
+    <summary>An analyst needs 20,000 independent reports summarized by morning. Which API fits?</summary>
+    <p>Use a supported S3-backed batch job with CreateModelInvocationJob. A per-request stream serves interactive output. StartAsyncInvoke handles a supported asynchronous invocation rather than a batch record set.</p>
+  </details>
+  <details>
+    <summary>The same manual prefix is reused but every question and answer differs. What should you cache first?</summary>
+    <p>Put the static manual and reusable instructions before a model prompt checkpoint. Confirm cache reads on repeated prefixes. A result cache has separate eligibility and invalidation requirements.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/inference-api.html">Invoke API and async operation</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference-create.html">Batch job creation</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html">Cross-Region routing</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_CreateInferenceProfile.html">Application profile configuration</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prov-thru-supported.html">Provisioned Throughput supported models</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html">Bedrock prompt caching</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

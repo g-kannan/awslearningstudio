@@ -1,0 +1,13 @@
+.guide-icon { width: 20px; height: 20px; flex: 0 0 20px; vertical-align: middle; }
+.section-tabs button, .tabs button, .field-buttons button { display: inline-flex; align-items: center; gap: 7px; }
+.section-tabs .guide-icon { width: 18px; height: 18px; flex-basis: 18px; }
+.visual-steps li { padding-inline-start: 46px !important; min-height: 54px; }
+.visual-steps li > .guide-icon { position: absolute; top: 12px; left: 11px; width: 25px; height: 25px; color: var(--section-color, #176a63); }
+.flow li > .guide-icon { margin-inline-end: 6px; }
+.section-tabs button[aria-selected='true'] .guide-icon { color: white; }
+@media (max-width: 600px) {
+  .visual-steps li > .guide-icon { left: 9px; }
+}
+
+.visual-steps li:has(.process-illustration) { padding-inline-start: 12px !important; }
+.process-illustration { display: block; width: 58px; height: 48px; margin-bottom: 7px; color: var(--accent, #176a63); }

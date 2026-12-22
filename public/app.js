@@ -3,6 +3,7 @@
  * Pages are hash routes:  #/                      home
  *                         #/<service>             a service page
  *                         #/<service>/<operation> the same page with that call selected
+ *                         #/guides/<topic>        interactive certification guide
  *
  * A service page is ONE screen: switches choose which API call to make (for Bedrock:
  * API x Response -> Converse / ConverseStream / InvokeModel / InvokeModelWithResponseStream),
@@ -136,6 +137,7 @@ async function api(path, { method = 'GET', body, signal } = {}, retry = true) {
 /* -------------------------------------------------------------------------- */
 
 async function boot() {
+  setupThemeToggle();
   const data = await (await fetch('/api/bootstrap')).json();
   state.token = data.token;
   state.config = data.config;
@@ -144,13 +146,50 @@ async function boot() {
   if (data.dev) connectLiveReload(data.bootId);
   window.addEventListener('hashchange', route);
   if (!location.hash || location.hash === '#') {
-    const last = store.get('lastService', '');
-    const svc = state.services.find((s) => s.id === last) ?? state.services[0];
-    if (svc) history.replaceState(null, '', `#/${svc.id}`);
+    if (store.get('lastService', '') === 'guides') {
+      history.replaceState(null, '', '#/guides');
+    } else {
+      const last = store.get('lastService', '');
+      const svc = state.services.find((s) => s.id === last) ?? state.services[0];
+      if (svc) history.replaceState(null, '', `#/${svc.id}`);
+    }
   }
   route();
   checkStatus();
   setInterval(() => ui.session?.running && renderStatus(ui.session), 200);
+}
+
+function setupThemeToggle() {
+  const toggle = $('#theme-toggle');
+  if (!toggle) return;
+  let saved = null;
+  try {
+    saved = localStorage.getItem('aip-c01-app-theme');
+  } catch { /* use the system theme when storage is unavailable */ }
+  const initial = saved === 'dark' || saved === 'light'
+    ? saved
+    : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const applyTheme = (theme) => {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    toggle.textContent = next === 'dark' ? 'Light theme' : 'Dark theme';
+    toggle.setAttribute('aria-label', `Switch to ${next === 'dark' ? 'light' : 'dark'} theme`);
+    const frame = document.querySelector('.guide-frame');
+    const guideBody = frame?.contentDocument?.body;
+    if (guideBody) {
+      guideBody.dataset.theme = next;
+      guideBody.dataset.embedded = 'true';
+    }
+  };
+  applyTheme(initial);
+  toggle.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('aip-c01-app-theme', next); } catch { /* theme still changes for this session */ }
+    applyTheme(next);
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'aip-c01-app-theme') applyTheme(event.newValue || 'light');
+  });
 }
 
 /** Dev mode only: reload when the server says files changed or the server restarted. */
@@ -165,6 +204,20 @@ function connectLiveReload(bootId) {
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent).filter(Boolean);
+  if (parts[0] === 'guides') {
+    state.svc = null;
+    state.session = null;
+    ui = {};
+    const guide = visualGuides.find((item) => item.id === parts[1])
+      ?? visualGuides.find((item) => item.id === store.get('lastGuide', ''))
+      ?? visualGuides[0];
+    if (parts[1] !== guide.id) history.replaceState(null, '', `#/guides/${guide.id}`);
+    store.set('lastGuide', guide.id);
+    store.set('lastService', 'guides');
+    renderSidebar();
+    renderVisualGuides(guide, parts[2]);
+    return;
+  }
   if (parts[0] === 'projects') {
     state.svc = null;
     state.session = null;
@@ -266,13 +319,122 @@ function renderSidebar() {
   $('#sidebar').replaceChildren(
     h('nav', { 'aria-label': 'Pages' },
       h('div', { class: 'svc-title' }, 'Studio'),
-      link('#/', 'Home', !state.svc && !location.hash.startsWith('#/projects')),
+      link('#/', 'Home', !state.svc && !location.hash.startsWith('#/projects') && !location.hash.startsWith('#/guides')),
       link('#/projects/rag', 'AgentCore & RAG projects', location.hash.startsWith('#/projects')),
+      link('#/guides', 'Visual Guides', location.hash.startsWith('#/guides')),
       h('div', { class: 'svc-title' }, 'Services'),
       state.services.map((svc) => link(`#/${svc.id}`, svc.short, state.svc === svc)),
     ),
     h('p', { class: 'sidebar-note' }, 'More services plug in from ', h('code', {}, 'server/services/'), '.'),
   );
+}
+
+const visualGuides = [
+  { id: 'search-strategies', label: 'Search strategies' },
+  { id: 'embedding-dimensions', label: 'Embedding dimensions & storage' },
+  { id: 'opensearch-indexing-and-tuning', label: 'OpenSearch indexing and tuning' },
+  { id: 'opensearch-neural-search', label: 'OpenSearch ML connectors & neural search' },
+  { id: 'step-functions', label: 'AWS Step Functions' },
+  { id: 'api-gateway', label: 'Amazon API Gateway' },
+
+  { id: 'chunking-strategies', label: 'Chunking strategies' },
+  { id: 'inference-parameters', label: 'Inference parameters' },
+  { id: 'converse-vs-invoke', label: 'Converse vs InvokeModel' },
+  { id: 'iam-policies-and-scp', label: 'IAM & SCP' },
+  { id: 'bedrock-guardrails', label: 'Bedrock Guardrails' },
+  { id: 'nova-models', label: 'Amazon Nova & Titan' },
+  { id: 'cognito-vs-identity-center', label: 'Cognito vs Identity Center' },
+  { id: 'knowledge-bases-and-rag', label: 'Knowledge Bases & RAG' },
+  { id: 'evaluation-and-observability', label: 'Evaluation & observability' },
+  { id: 'inference-delivery-and-capacity', label: 'Inference delivery & capacity' },
+  { id: 'llm-caching', label: 'LLM caching' },
+  { id: 's3-event-notifications', label: 'S3 event notifications' },
+  { id: 'api-networking-and-workflows', label: 'API, networking & workflows' },
+  { id: 'document-processing-and-ingestion', label: 'Document processing' },
+  { id: 'model-hosting-and-release', label: 'Model hosting & release' },
+  { id: 'foundation-model-customization', label: 'Foundation model customization' },
+  { id: 'sagemaker-inference-optimization', label: 'SageMaker inference optimization' },
+  { id: 'agentcore-and-tool-integration', label: 'AgentCore & tools' },
+];
+
+const guideGroups = [
+  ['Search & RAG', ['search-strategies', 'embedding-dimensions', 'opensearch-indexing-and-tuning', 'opensearch-neural-search', 'knowledge-bases-and-rag', 'chunking-strategies', 'document-processing-and-ingestion']],
+  ['APIs & workflows', ['api-gateway', 'step-functions', 'api-networking-and-workflows', 's3-event-notifications', 'converse-vs-invoke', 'agentcore-and-tool-integration']],
+  ['Models & inference', ['nova-models', 'inference-parameters', 'inference-delivery-and-capacity', 'llm-caching', 'model-hosting-and-release', 'foundation-model-customization', 'sagemaker-inference-optimization']],
+  ['Security & identity', ['iam-policies-and-scp', 'cognito-vs-identity-center', 'bedrock-guardrails']],
+  ['Evaluation', ['evaluation-and-observability']],
+];
+
+function renderVisualGuides(guide, section) {
+  const url = `/visual-guides/aip-c01/${guide.id}.html`;
+  const frame = h('iframe', { class: 'guide-frame', src: section ? `${url}#${encodeURIComponent(section)}` : url, title: guide.label });
+  const main = $('#main');
+  let observer;
+  frame.addEventListener('load', () => {
+    observer?.disconnect();
+    const doc = frame.contentDocument;
+    const content = doc?.querySelector('main');
+    if (!content) return;
+    doc.body.dataset.theme = document.documentElement.dataset.theme || 'light';
+    doc.body.dataset.embedded = 'true';
+    const embeddedNav = content.querySelector(':scope > nav');
+    if (embeddedNav) embeddedNav.hidden = true;
+    for (const link of content.querySelectorAll('a[href]')) {
+      if (link.dataset.studioRoute) link.href = `/#/${link.dataset.studioRoute}`;
+      if (link.origin !== location.origin) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        continue;
+      }
+      const linkedGuide = visualGuides.find((item) =>
+        link.pathname === `/visual-guides/aip-c01/${item.id}.html`);
+      if (!linkedGuide) continue;
+      const route = `/#/guides/${linkedGuide.id}${link.hash ? '/' + link.hash.slice(1) : ''}`;
+      link.href = route;
+      link.target = '_top';
+    }
+    const resize = () => {
+      if (!frame.isConnected) { observer?.disconnect(); return; }
+      frame.style.height = `${Math.ceil(content.getBoundingClientRect().bottom + doc.defaultView.scrollY)}px`;
+    };
+    observer = new ResizeObserver(resize);
+    observer.observe(content);
+    resize();
+    const destination = section && doc.getElementById(section);
+    if (destination) {
+      main.scrollTop += frame.getBoundingClientRect().top - main.getBoundingClientRect().top
+        + destination.getBoundingClientRect().top;
+    }
+  });
+  const search = h('input', { type: 'search', placeholder: 'Search guides…', 'aria-label': 'Search visual guides' });
+  const picker = h('details', { class: 'guide-picker' },
+    h('summary', {}, 'Browse guides'), search);
+  const groups = guideGroups.map(([label, ids]) => {
+    const links = ids.map(id => visualGuides.find(item => item.id === id)).filter(Boolean).map(item =>
+      h('a', { class: `guide-choice${item === guide ? ' active' : ''}`, href: `#/guides/${item.id}`, 'aria-current': item === guide ? 'page' : null }, item.label));
+    const group = h('div', { class: 'guide-group' }, h('strong', {}, label), links);
+    picker.append(group);
+    return { group, links };
+  });
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLowerCase();
+    for (const { group, links } of groups) {
+      for (const link of links) link.hidden = !link.textContent.toLowerCase().includes(query);
+      group.hidden = links.every(link => link.hidden);
+    }
+  });
+  const currentGroup = guideGroups.find(([, ids]) => ids.includes(guide.id));
+  const related = (currentGroup?.[1] ?? []).map(id => visualGuides.find(item => item.id === id)).filter(Boolean);
+  main.replaceChildren(
+    h('div', { class: 'svc-head' }, h('h1', {}, 'Visual Guides'),
+      h('p', {}, 'Interactive comparisons for AWS Certified Generative AI Developer – Professional (AIP-C01).')),
+    h('div', { class: 'guide-toolbar' }, picker,
+      h('nav', { class: 'op-tabs guide-tabs', 'aria-label': 'Related visual guides' }, related.map((item) =>
+        h('a', { class: `op-tab${guide === item ? ' active' : ''}`, href: `#/guides/${item.id}`, 'aria-current': guide === item ? 'page' : null }, item.label))),
+      h('a', { class: 'guide-open', href: section ? `${url}#${encodeURIComponent(section)}` : url, target: '_blank', rel: 'noopener noreferrer' }, 'Open standalone ↗')),
+    frame,
+  );
+  main.scrollTop = 0;
 }
 
 function renderProjects(tab) {
@@ -323,6 +485,10 @@ function renderHome() {
       h('p', {}, 'Learn AWS services by running real calls with your own AWS CLI credentials. Pick a service, tweak the parameters, run it, and read the result right here. The Python (boto3) and AWS CLI code is one click away when you want it.'),
     ),
     h('div', { class: 'home-grid' },
+      h('a', { class: 'card home-card', href: '#/guides' },
+        h('strong', {}, 'Visual Guides'),
+        h('p', { class: 'muted' }, 'Explore interactive AIP-C01 comparisons, examples and exam practice.'),
+        h('span', { class: 'open-link' }, 'Open →')),
       state.services.map((svc) =>
         h('a', { class: 'card home-card', href: `#/${svc.id}` },
           h('strong', {}, svc.name),
@@ -508,7 +674,10 @@ function renderServicePage() {
     h('div', { class: 'svc-head' },
       h('h1', {}, svc.name),
       h('p', {}, svc.description),
-      h('div', { class: 'op-links' }, h('a', { href: svc.docs, target: '_blank', rel: 'noreferrer' }, `${svc.short} guide ↗`)),
+      h('div', { class: 'op-links' },
+        h('a', { href: svc.docs, target: '_blank', rel: 'noreferrer' }, `${svc.short} guide ↗`),
+        svc.id === 'bedrock' ? h('a', { href: '/bedrock-iam-policy.json', target: '_blank', rel: 'noreferrer' }, 'IAM policy (JSON) ↗') : null,
+      ),
     ),
     ui.content,
   );

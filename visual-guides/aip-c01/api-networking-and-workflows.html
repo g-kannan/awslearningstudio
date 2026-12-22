@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API, networking and workflows</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>API, networking and workflows</h1>
+    <p class="intro">Match the client transport, private network path and workflow to the application’s delivery requirements.</p>
+  </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html">HTTP API</a></th><td>Integration timeout is up to 30 seconds. Check client and upstream timeouts separately.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-execution-service-websocket-limits-table.html">WebSocket API</a></th><td>Connection duration up to 2 hours; idle timeout 10 minutes. Integration timeout up to 29 seconds. Frames up to 32 KB; messages up to 128 KB.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html">REST response streaming</a></th><td>Supported AWS_PROXY and HTTP_PROXY responses can stream up to 15 minutes with idle timeouts. Request streaming is unsupported.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-managed-instances-best-practices.html">Lambda Managed Instances</a></th><td>Synchronous invocations up to 30 minutes; eligible async and event-source invocations up to 90 minutes. Amazon MQ and DocumentDB mappings remain at 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html">Step Functions</a></th><td>Standard runs up to 1 year; Express up to 5 minutes. Task, state and execution input/output is limited to 256 KiB. Express does not support .sync or callback tokens.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="client-apis">
+  <h2>Choose a client API</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Private caller</h3><ol class="visual-steps"><li><strong>Input</strong><span>On-premises client</span></li><li><strong>Network</strong><span>VPN / Direct Connect → VPC endpoint</span></li><li><strong>Output</strong><span>Request reaches private REST API</span></li></ol></article>
+<article class="visual-card"><h3>Private backend</h3><ol class="visual-steps"><li><strong>Input</strong><span>Client → API Gateway</span></li><li><strong>Network</strong><span>VPC link → internal load balancer</span></li><li><strong>Output</strong><span>Request reaches private service</span></li></ol></article>
+<article class="visual-card"><h3>Live fan-out</h3><ol class="visual-steps"><li><strong>Input</strong><span>Model produces stream</span></li><li><strong>Process</strong><span>Producer publishes events to channel</span></li><li><strong>Output</strong><span>AppSync delivers events to subscribers</span></li></ol></article>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Requirement</th><th scope="col">Use</th><th scope="col">Implementation detail</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Stream one HTTP response</th><td>API Gateway REST API response streaming.</td><td>Configure a supported Lambda or HTTP proxy integration in STREAM mode and use a backend that emits chunks. Streaming is subject to duration and idle limits.</td></tr>
+      <tr><th scope="row">Exchange messages on a bidirectional connection</th><td>API Gateway WebSocket API.</td><td>Track authorized connections and send application messages through the management API.</td></tr>
+      <tr><th scope="row">An existing GraphQL query must invoke a model with no Lambda</th><td>AppSync GraphQL Bedrock data source and a JavaScript resolver.</td><td>Use a supported synchronous Converse or InvokeModel call that completes within the documented resolver limit.</td></tr>
+      <tr><th scope="row">Publish updates to many browsers on shared channels</th><td>AppSync Events.</td><td>Have a producer read the model stream and publish events. AppSync handles channel subscriptions and fan-out.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><p><strong>AWS behavior checked December 2026.</strong> API Gateway’s comparison lists response streaming for REST APIs. The practice answer that selects an HTTP API and excludes REST streaming is outdated.</p></aside>
+</section>
+<section>
+  <h2>Draw the private path</h2>
+  <h3>Private client access</h3>
+  <ol class="flow">
+    <li>On-premises client</li>
+    <li>VPN or Direct Connect</li>
+    <li>Interface VPC endpoint</li>
+    <li>Private REST API</li>
+  </ol>
+  <h3>Private backend access</h3>
+  <ol class="flow">
+    <li>Client</li>
+    <li>API Gateway API</li>
+    <li>VPC link</li>
+    <li>Supported internal backend</li>
+  </ol>
+  <p>Both paths can be needed. For an on-premises client resolving private AWS service names, forward the relevant DNS queries to a Route 53 Resolver inbound endpoint. An outbound endpoint serves DNS queries originating in the VPC that need an external resolver.</p>
+  <p>Use parameter mapping or REST mapping templates to adapt fields and paths in a configured integration. Route to a different backend through a suitable distinct integration or an application router. At the request edge, use WAF body size constraints with explicit oversize handling for large requests, and rate-based rules for frequency.</p>
+</section>
+<section>
+  <h2>Pick the workflow by its state and timing</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Need</th><th scope="col">Choose</th><th scope="col">Detail</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Branch between known prompts, tools or retrieved context.</th><td>Bedrock Flows with prompt and condition nodes.</td><td>An S3 retrieval node reads one UTF-8 object by key. For Comprehend PII redaction, use a Lambda node or process the text before the flow. Measure the resulting latency.</td></tr>
+      <tr><th scope="row">Wait for multipage Textract processing and continue visibly.</th><td>Step Functions Standard and a callback task.</td><td>Start Textract with Lambda, correlate its job ID to the task token, and have a completion handler resume the state machine after the notification.</td></tr>
+      <tr><th scope="row">Handle a short, idempotent event at volume.</th><td>Consider Step Functions Express.</td><td>Express supports Wait within its five-minute execution limit. Use Standard for callback task tokens and longer-lived workflows.</td></tr>
+      <tr><th scope="row">Limit concurrent S3 work sent to a model.</th><td>S3 → SQS → Lambda with event source maximum concurrency.</td><td>Cap concurrent invocations and configure visibility timeout, partial batch failure handling and retry behavior.</td></tr>
+      <tr><th scope="row">Process account events in order and replay recent history.</th><td>Kinesis Data Streams with a stable partition key per account.</td><td>Use the same key to route account events to the same shard and keep producers and consumers order-aware. Set retention to cover the replay period.</td></tr>
+      <tr><th scope="row">Stop many executions calling the same unhealthy dependency.</th><td>Share circuit state, for example in DynamoDB.</td><td>Coordinate the open interval and a controlled recovery probe. Keep per-execution retry and timeout handling bounded.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="note"><p><strong>AWS behavior checked December 2026.</strong> A Lambda Event Function can run up to 30 minutes. Eligible Managed Instances asynchronous and event-source mapping modes can reach 90 minutes. API Gateway caller and streaming timeouts are separate. Regional and private REST APIs can request an integration timeout increase beyond 29 seconds.</p></aside>
+</section>
+<section>
+  <h2>Practice</h2>
+  <details>
+    <summary>The caller can reach API Gateway, but the model proxy only listens on an internal load balancer. What connects them?</summary>
+    <p>Use a VPC link and supported private backend integration. An interface endpoint for a private REST API changes how clients reach the API.</p>
+  </details>
+  <details>
+    <summary>A queue receives 100 uploads. Lambda must keep no more than five invocations active for this queue. Does a delivery delay enforce that?</summary>
+    <p>Set maximum concurrency on the event source mapping and verify function concurrency and downstream quotas. Delivery delay postpones each message.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html">REST versus HTTP API</a></li>
+      <li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html">REST response streaming</a></li>
+      <li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/private-integration.html">REST API private integrations</a></li>
+      <li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-overview-forward-network-to-vpc.html">VPC Resolver inbound endpoints</a></li>
+      <li><a href="https://docs.aws.amazon.com/appsync/latest/devguide/resolver-reference-bedrock-js.html">AppSync Bedrock resolver</a></li>
+      <li><a href="https://docs.aws.amazon.com/appsync/latest/eventapi/publish-websocket.html">AppSync Events publishing</a></li>
+      <li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/waf-oversize-request-components.html">WAF oversize handling</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/flows-nodes.html">Bedrock Flows nodes</a></li>
+      <li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/state-wait.html">Step Functions Wait</a></li>
+      <li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html">Step Functions service integration patterns</a></li>
+      <li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html">SQS mapping scaling</a></li>
+      <li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda timeout</a></li>
+      <li><a href="https://aws.amazon.com/about-aws/whats-new/2024/06/amazon-api-gateway-integration-timeout-limit-29-seconds/">API Gateway timeout quota increase</a></li>
+    </ul>
+  </footer>
+<p><a href="cloudfront-and-api-gateway.html">CloudFront and API Gateway integration patterns</a></p></main>
+</body>
+</html>

@@ -27,6 +27,8 @@ Plus four small pages that show a service's capabilities and the API code. Each 
 
 More services plug in later (see [Adding a service](#adding-a-service)).
 
+**Visual Guides** provides interactive AIP-C01 comparisons inside the studio, including RAG troubleshooting, evaluation, inference delivery, security, workflows, model hosting and AgentCore. The [standalone guides](visual-guides/README.md) also work directly in a browser.
+
 ```
 npm install
 npm run dev
@@ -91,6 +93,8 @@ One page per service (`#/bedrock`), with **tabs** for groups of calls and **swit
 **The two streaming operations have no CLI tab.** `aws bedrock-runtime converse-stream` and `invoke-model-with-response-stream` do not exist; the CLI cannot consume event streams. Use Python for those.
 
 ### IAM permissions
+
+The [Bedrock IAM policy](public/bedrock-iam-policy.json) covers the Bedrock page's invocation, streaming, token counting, list calls, and model picker. Open **IAM policy (JSON)** on the Bedrock page or use the file when adding an identity-based policy to your AWS CLI user's or role's permissions. The policy allows foundation models and inference profiles across commercial AWS regions, including cross-region inference destinations. To limit access, replace the wildcard model and profile ARNs with the specific resources you want to allow.
 
 `Converse` and `InvokeModel` need `bedrock:InvokeModel`. `ConverseStream` and `InvokeModelWithResponseStream` need `bedrock:InvokeModelWithResponseStream`. `CountTokens` needs `bedrock:CountTokens`, and the List tab needs `bedrock:ListKnowledgeBases`, `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`. The Model ID picker additionally uses `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`.
 

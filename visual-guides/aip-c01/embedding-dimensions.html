@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Embedding dimensions and storage</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <link rel="stylesheet" href="guide-colors.css">
+  <link rel="stylesheet" href="guide-icons.css">
+  <link rel="stylesheet" href="embedding-dimensions.css">
+  <script src="guide-practice.js" defer></script>
+  <script src="guide-icons.js" defer></script>
+  <script src="embedding-dimensions.js" defer></script>
+<link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body><main>
+  <header>
+    <h1>Embedding dimensions and storage</h1>
+    <p class="intro">Visualize vectors, calculate storage and choose a reduction strategy.</p>
+  </header>
+  <!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/nova/latest/userguide/embeddings-schema.html">Nova embeddings</a></th><td>Supported dimensions and input limits depend on model and synchronous versus asynchronous API. Use the model schema before sizing an index.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html">OpenSearch vectors</a></th><td>Dimension limits depend on engine and version. Current vector search documentation lists up to 16,000 dimensions; check the selected engine and collection. Match index dimensions to the embedding model.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html">Titan Text Embeddings V2</a></th><td>Up to 8,192 tokens or 50,000 characters. Output dimensions: 1,024 (default), 512 or 256. Embedding quotas use requests per minute.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="vector-basics">
+    <h2>What is a dimension?</h2>
+    <p>An embedding represents content as a list of numbers. Each number is one coordinate in the vector. Similar content often maps to nearby vectors in the model’s space.</p>
+    <div class="visual-grid">
+      <article class="visual-card">
+        <h3>From text to a vector</h3>
+        <ol class="visual-steps">
+          <li><strong>Input</strong><span>“The cat is sleeping”</span></li>
+          <li><strong>Embedding model</strong><span>Encodes the text</span></li>
+          <li><strong>Output vector</strong><span>[0.2, 0.8, 0.4] in this simplified example</span></li>
+        </ol>
+      </article>
+    </div>
+    <figure class="dimension-figure">
+      <svg viewBox="0 0 440 180" role="img" aria-label="Three coordinates form a point in a simplified three-dimensional space">
+        <g stroke="currentColor" fill="none" stroke-width="2">
+          <path d="M80 140H360M80 140V20M80 140l75-55"/>
+          <path d="M80 140l138-38 70-50" stroke-dasharray="5 4"/>
+        </g>
+        <circle cx="288" cy="52" r="7" fill="#d47b16"/>
+        <g fill="currentColor" font-size="13"><text x="365" y="145">D1</text><text x="64" y="17">D2</text><text x="155" y="81">D3</text><text x="298" y="43">Vector point</text></g>
+      </svg>
+      <figcaption>Three coordinates shown for illustration. Real embedding vectors often have hundreds or thousands of dimensions.</figcaption>
+    </figure>
+    <aside class="note"><p>Dimension count is the number of values in the output vector. Context window is the amount of input a model can process.</p></aside>
+  </section>
+  <section id="storage-calculator">
+    <h2>Storage calculator</h2>
+    <p>Change the settings to see the raw vector payload. The calculation excludes index structures, metadata, replicas and compression.</p>
+    <div class="dimension-controls">
+      <label>Dimensions <select id="dimensions"><option>256</option><option>384</option><option>512</option><option selected>1024</option><option>3072</option></select></label>
+      <label>Number of vectors <input id="vector-count" type="number" min="1" max="1000000000000" step="1" value="1000000"></label>
+      <label>Value format <select id="precision"><option value="4">Float32 · 4 bytes</option><option value="2">Float16 · 2 bytes</option><option value="1">Int8 · 1 byte</option></select></label>
+    </div>
+    <div class="dimension-results" aria-live="polite">
+      <div><span>Per vector</span><strong id="per-vector"></strong></div>
+      <div><span>Total raw storage</span><strong id="total-storage"></strong></div>
+    </div>
+    <figure class="dimension-figure">
+      <svg id="storage-chart" viewBox="0 0 440 174" role="img" aria-label="Raw storage by dimension"></svg>
+      <figcaption>Raw storage at the selected precision and vector count. Units use decimal KB and GB.</figcaption>
+    </figure>
+    <aside class="note"><p>Bytes = dimensions × bytes per value × vector count. Float16 and Int8 require support in your storage or processing system and may affect retrieval quality.</p></aside>
+  </section>
+  <section id="reduction-options">
+    <h2>Compare reduction options</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Approach</th><th>What changes</th><th>When to choose</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Supported smaller embedding</th><td>Model returns fewer coordinates</td><td>Use a supported output size and evaluate retrieval quality.</td></tr>
+        <tr><th scope="row">PCA</th><td>Projects features onto fewer components</td><td>Reduce an existing dataset. Fit on representative data and apply the same transform to queries.</td></tr>
+        <tr><th scope="row">Quantization</th><td>Uses fewer bits per value; dimension count can stay the same</td><td>Reduce memory or storage when the index supports the format. Measure recall.</td></tr>
+        <tr><th scope="row">Arbitrary truncation</th><td>Discards coordinates</td><td>Avoid unless the model explicitly supports truncation to that length.</td></tr>
+      </tbody>
+    </table></div>
+    <aside class="note"><p>Smaller vectors can reduce storage and similarity computation. More dimensions do not guarantee better retrieval.</p></aside>
+  </section>
+  <section id="aws-model-sizes">
+    <h2>AWS model sizes</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Model</th><th>Supported dimensions</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Titan Text Embeddings V2</th><td>256, 512, 1,024</td><td>1,024</td></tr>
+        <tr><th scope="row">Nova Multimodal Embeddings</th><td>256, 384, 1,024, 3,072</td><td>3,072</td></tr>
+      </tbody>
+    </table></div>
+    <p>For Titan V2, pass <code>dimensions</code> in the InvokeModel request body.</p>
+    <pre class="example-code"><code>{
+  "inputText": "The cat is sleeping",
+  "dimensions": 256,
+  "normalize": true
+}</code></pre>
+    <aside class="note"><p>When changing embedding configuration, generate compatible document and query vectors and use an index with the matching dimension. Equal lengths alone do not make different models compatible.</p></aside>
+  </section>
+  <section id="exam-scenarios">
+    <h2>Exam scenarios</h2>
+    <details><summary>Storage must fall by 75% from 1,024 float32 dimensions. What can you test?</summary><p>Use a supported 256-dimensional output. Raw vector storage falls from 4,096 to 1,024 bytes per vector. Validate retrieval quality.</p></details>
+    <details><summary>Keep 1,024 coordinates but reduce memory. What fits?</summary><p>Evaluate supported quantization or lower precision. Measure recall and latency against the original index.</p></details>
+    <details><summary>Queries stop matching after an embedding model change. What should you check?</summary><p>Check model version, dimension and preprocessing. Re-embed the corpus and use a compatible index and query model.</p></details>
+    <details><summary>Reduce many numeric features while retaining variance. Which algorithm?</summary><p>Principal component analysis (PCA). Fit the transformation on training data and apply it consistently to new data.</p></details>
+  </section>
+  <section id="best-practices">
+    <h2>Deployment checklist</h2>
+    <ol>
+      <li>Establish a baseline with representative queries and relevance judgments.</li>
+      <li>Compare supported dimensions and precision using recall, ranking quality, p95 latency and storage.</li>
+      <li>Version the embedding model, dimension and preprocessing together.</li>
+      <li>Build and validate a new index before switching query traffic.</li>
+    </ol>
+    <p><a href="opensearch-indexing-and-tuning.html">OpenSearch indexing and tuning</a> · <a href="knowledge-bases-and-rag.html">Knowledge Bases and RAG</a></p>
+  </section>
+  <footer>
+    <h2>References</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html">Titan embeddings</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html">Titan request parameters</a></li>
+      <li><a href="https://docs.aws.amazon.com/nova/latest/nova2-userguide/embeddings.html">Nova embeddings</a></li>
+      <li><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/pca.html">SageMaker PCA</a></li>
+    </ul>
+  </footer>
+</main></body></html>

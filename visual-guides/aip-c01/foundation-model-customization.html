@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foundation model customization</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <style>
+    .scenarios { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    .scenarios button { font: inherit; font-size: 13px; font-weight: 650; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); cursor: pointer; }
+    .scenarios button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: white; }
+    .scenario-result { margin-top: 12px; padding: 14px 16px; background: var(--shade); border-left: 3px solid var(--accent); border-radius: 4px; }
+    .scenario-result h3 { margin: 0; font-size: 16px; color: var(--accent); }
+    .scenario-result p { margin: 6px 0 0; }
+  </style>
+  <script src="guide-practice.js" defer></script>
+  <script src="foundation-model-customization.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>Foundation model customization</h1>
+    <p class="intro">Choose RAG, supervised fine-tuning, or continued pre-training from the information and behavior a scenario requires.</p>
+  </header>
+
+  <!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/sagemaker/latest/dg/deploy-model-options.html">SageMaker inference</a></th><td>Real-time: up to 25 MB, 60 seconds for regular responses or 8 minutes streaming. Serverless: 4 MB, 60 seconds. Async: 1 GB, 1 hour. Batch runs offline.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section>
+    <h2>See where the information goes</h2>
+    <div class="visual-grid">
+<article class="visual-card"><h3>RAG</h3><ol class="visual-steps"><li><strong>Existing model</strong><span>Foundation model remains unchanged</span></li><li><strong>Data source</strong><span>Authorized documents → searchable index</span></li><li><strong>At inference</strong><span>Question + retrieved passages → existing model</span></li><li><strong>Output</strong><span>Grounded answer with source references</span></li></ol></article>
+<article class="visual-card"><h3>Supervised fine-tuning</h3><ol class="visual-steps"><li><strong>Existing model</strong><span>Choose a compatible foundation model</span></li><li><strong>Training data</strong><span>Labeled input and desired output examples</span></li><li><strong>Training</strong><span>Adjust model parameters or adapter</span></li><li><strong>Output</strong><span>Customized model → task-specific response</span></li></ol></article>
+<article class="visual-card"><h3>Continued pre-training</h3><ol class="visual-steps"><li><strong>Existing model</strong><span>Choose a compatible foundation model</span></li><li><strong>Training data</strong><span>Large, unlabeled domain text corpus</span></li><li><strong>Training</strong><span>Continue language-model training</span></li><li><strong>Output</strong><span>Domain-adapted model → responses</span></li></ol></article>
+    </div>
+  </section>
+
+  <section>
+    <h2>Compare the choices</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Consideration</th><th scope="col">RAG</th><th scope="col">Supervised fine-tuning</th><th scope="col">Continued pre-training</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Best clue</th><td>Current private facts, source citations, or document-specific access.</td><td>Consistent task behavior, output format, or domain-specific classification.</td><td>Broad domain language or patterns across many tasks, with a large unlabeled corpus.</td></tr>
+        <tr><th scope="row">Data</th><td>Searchable source documents and metadata.</td><td>Representative input/output examples with desired labels or responses.</td><td>Clean, representative unlabeled domain text. Training format depends on the model.</td></tr>
+        <tr><th scope="row">How updates reach users</th><td>Update and ingest the sources, then retrieve the updated material.</td><td>Update training examples, retrain, evaluate and deploy a new model version.</td><td>Update the corpus, run further training, evaluate and deploy a new model version.</td></tr>
+        <tr><th scope="row">Evidence and access</th><td>Retrieved source references can support citations. Enforce authorization during retrieval.</td><td>Training does not provide an automatic source citation or per-document access control at inference.</td><td>Domain adaptation does not provide an automatic source citation or per-document access control at inference.</td></tr>
+        <tr><th scope="row">Cost and operations</th><td>Ingestion, indexing, retrieval and added context tokens on calls.</td><td>Curating labeled examples, training, evaluation and serving the model.</td><td>Curating a domain corpus and running a potentially resource-intensive training and evaluation cycle.</td></tr>
+      </tbody>
+    </table></div>
+    <aside class="note"><p><strong>Combine approaches.</strong> A fine-tuned model can follow a required response style while RAG supplies current, authorized facts and citations. Benchmark the combination against a baseline.</p></aside>
+  </section>
+
+  <section>
+    <h2>Choose by scenario</h2>
+    <p>Select a requirement to see the deciding evidence.</p>
+    <div class="scenarios" role="group" aria-label="Customization scenarios">
+      <button type="button" data-case="policies" aria-pressed="true">Changing policies</button>
+      <button type="button" data-case="labels" aria-pressed="false">Consistent labels</button>
+      <button type="button" data-case="domain" aria-pressed="false">Specialist language</button>
+      <button type="button" data-case="combined" aria-pressed="false">Style and current facts</button>
+    </div>
+    <div class="scenario-result" aria-live="polite">
+      <h3 id="scenario-title">RAG</h3>
+      <p id="scenario-text">An assistant answers from policies that change weekly and must cite the current version. Ingest updated documents and retrieve authorized passages for each question.</p>
+      <p id="scenario-why">A training job would need a new model version to incorporate changes and would not automatically supply the source for each answer.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Evaluate before and after</h2>
+    <ol class="flow"><li>Baseline prompt and model</li><li>Representative held-out cases</li><li>Choose an approach</li><li>Measure quality, cost and latency</li><li>Deploy and monitor</li></ol>
+    <p>For RAG, evaluate retrieval coverage and answer faithfulness. For training, hold out examples and check task quality and general capabilities. Compare with the same baseline, check for sensitive data exposure, and re-evaluate as source documents or model versions change.</p>
+    <p>Model support, training formats and Region availability vary. Check the current Bedrock model customization documentation and the selected SageMaker training recipe before planning a job.</p>
+  </section>
+
+  <section>
+    <h2>Practice</h2>
+    <details><summary>A support assistant must cite updated warranty terms and always answer in an approved JSON structure. Which approaches fit?</summary><p><strong>RAG plus a format control, potentially including fine-tuning.</strong> Retrieve authorized current terms for citations. First evaluate prompt and schema validation for JSON, then fine-tune on representative examples if the measured format or task behavior remains inadequate.</p></details>
+    <details><summary>A large collection of unlabeled engineering reports uses specialized terminology. The goal is broader domain adaptation across many tasks. What fits?</summary><p><strong>Continued pre-training.</strong> Use the unlabeled domain corpus to adapt a compatible model, then evaluate target and general capabilities. Add retrieval if answers also need current source evidence.</p></details>
+    <details><summary>A team has thousands of labeled examples for routing support tickets to fixed categories. Which training approach fits?</summary><p><strong>Supervised fine-tuning.</strong> Use representative labeled examples to improve the classification task and test on held-out tickets. A RAG index helps when the answer depends on changing reference material.</p></details>
+    <form class="quiz" data-quiz>
+      <fieldset>
+        <legend>Select two. A regulatory assistant needs current, access-controlled policy passages and a consistent response style.</legend>
+        <label><input type="checkbox" data-correct> Retrieve passages using authorization derived from the signed-in user.</label>
+        <p class="choice-feedback" hidden>Correct. Retrieval can supply current authorized material for the answer.</p>
+        <label><input type="checkbox" data-correct> Evaluate fine-tuning on representative style examples if prompting does not meet the measured style requirement.</label>
+        <p class="choice-feedback" hidden>Correct. Fine-tuning can improve task behavior while retrieval supplies evidence.</p>
+        <label><input type="checkbox"> Train once on all policy documents to guarantee current citations.</label>
+        <p class="choice-feedback" hidden>Training alone does not keep changing documents current or automatically provide citations.</p>
+        <label><input type="checkbox"> Let the model decide which confidential documents the user can access.</label>
+        <p class="choice-feedback" hidden>Enforce authorization in the application and retrieval layer.</p>
+      </fieldset>
+      <button type="submit">Check choices</button>
+      <p class="quiz-result" role="status"></p>
+    </form>
+  </section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/retrieval-augmented-generation-options/rag-vs-fine-tuning.html">AWS comparison of RAG and fine-tuning</a></li>
+      <li><a href="https://aws.amazon.com/blogs/machine-learning/efficient-continual-pre-training-llms-for-financial-domains/">Continual pre-training for domain adaptation</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/custom-models.html">Bedrock customization methods</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/custom-model-fine-tuning.html">Supported Bedrock fine-tuning models</a></li>
+      <li><a href="knowledge-bases-and-rag.html">Knowledge Bases and RAG</a></li>
+      <li><a href="evaluation-and-observability.html">Evaluation and observability</a></li>
+      <li><a href="model-hosting-and-release.html">Model hosting and release</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

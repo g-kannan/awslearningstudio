@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Knowledge Bases and RAG troubleshooting</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>Knowledge Bases and RAG troubleshooting</h1>
+    <p class="intro">Follow a maintenance manual from extraction to the answer. Fix the first stage where the required information disappears.</p>
+  </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_KnowledgeBaseVectorSearchConfiguration.html">Knowledge Bases retrieval</a></th><td>Default up to 5 chunks; numberOfResults maximum 100. Hierarchical chunking can return fewer parent results.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-chunking.html">Chunking</a></th><td>Hierarchical retrieval replaces matching children with parents. Audio/video chunk duration can be 1–30 seconds, default 5 seconds. Check parser and embedding support.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-multimodal-troubleshooting.html">Multimodal Knowledge Bases</a></th><td>File limits depend on parser and embedding model. Troubleshooting guidance lists 1.5 GB video, 1 GB audio for Nova embeddings and 1.5 GB for BDA. Check current modality support.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/webcrawl-data-source-connector.html">Web crawler</a></th><td>New connectors for customer-managed knowledge bases are no longer supported from September 30, 2026. Existing connectors continue; consider managed Knowledge Bases for new connectors.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html">OpenSearch vectors</a></th><td>Dimension limits depend on engine and version. Current vector search documentation lists up to 16,000 dimensions; check the selected engine and collection. Match index dimensions to the embedding model.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section>
+  <h2>Extract, index, retrieve, answer</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Ingest documents</h3><ol class="visual-steps"><li><strong>Source</strong><span>PDFs, manuals and metadata</span></li><li><strong>Process</strong><span>Parse → chunk → embed</span></li><li><strong>Output</strong><span>Searchable index with source references</span></li></ol></article>
+<article class="visual-card"><h3>Answer a question</h3><ol class="visual-steps"><li><strong>Input</strong><span>User question and authorized scope</span></li><li><strong>Retrieve</strong><span>Filter → search → optional reranking</span></li><li><strong>Output</strong><span>Model receives passages → cited answer</span></li></ol></article>
+  </div>
+  <ol class="flow">
+    <li>Parse the source</li>
+    <li>Chunk and embed</li>
+    <li>Index text and vectors</li>
+    <li>Filter, search and rerank</li>
+    <li>Generate and cite</li>
+  </ol>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Decision</th><th scope="col">Use</th><th scope="col">Check</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Managed Knowledge Base</th><td>AWS operates storage and supports features such as smart parsing and agentic retrieval.</td><td>Check connector, document permission and API support for your data source.</td></tr>
+      <tr><th scope="row">Customer-managed Knowledge Base</th><td>Choose and configure the supported vector store, ingestion and retrieval options.</td><td>Use when you need control over the index or store. Existing customer-managed crawler connectors can continue. New ones stopped being supported September 30, 2026.</td></tr>
+      <tr><th scope="row">Default text parsing</th><td>Extract text from supported document types for a baseline.</td><td>Inspect section labels and flattened tables before selecting chunking.</td></tr>
+      <tr><th scope="row">Foundation model parser</th><td>Describe supported visual elements such as charts or tables during ingestion.</td><td>Verify format and model support. Use <a href="chunking-strategies.html#diagnosis">chunking changes</a> when information survives parsing.</td></tr>
+      <tr><th scope="row">Bedrock Data Automation (BDA)</th><td>Extract text-based or structured information from supported multimedia.</td><td>For visual similarity, choose compatible multimodal embeddings and validate how the inputs are segmented.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Choose what retrieval should return</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Tool or setting</th><th scope="col">Effect</th><th scope="col">Use it when</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Semantic search</th><td>Ranks candidates using embeddings.</td><td>A user asks about a concept in different words.</td></tr>
+      <tr><th scope="row">Hybrid search</th><td>Combines keyword and vector search.</td><td>Model numbers matter alongside natural language. Customer-managed explicit hybrid search needs a documented compatible store with a filterable text field.</td></tr>
+      <tr><th scope="row">Metadata filtering</th><td>Restricts eligible documents or passages.</td><td>Derive access constraints from the authenticated identity on the server. Where supported, apply native document-level permissions. Enforce authorization before returning passages or letting the model see them.</td></tr>
+      <tr><th scope="row">Reranking</th><td>Reorders retrieved candidates using an additional relevance model.</td><td>Useful passages enter the result set but are ranked too low.</td></tr>
+      <tr><th scope="row">Retrieve</th><td>Returns matched chunks, source locations and relevance scores.</td><td>Inspect search quality, or use Retrieve plus Converse for your own prompt, citation mapping and output validation.</td></tr>
+      <tr><th scope="row">RetrieveAndGenerate</th><td>Returns an answer with citation mappings for supported customer-managed configurations.</td><td>You want integrated answer generation. For a Managed Knowledge Base, choose Retrieve for passages or AgenticRetrieveStream for supported iterative retrieval and optional cited generation.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Troubleshoot one manual</h2>
+  <p>Use a pump manual with torque tables, product family metadata and error code P-17. Compare results using the same queries and the same source versions.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">What you observe</th><th scope="col">Knob to test</th><th scope="col">Trade-off or measurement</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Indexing spikes slow searches.</th><td>Increase OpenSearch index <code>refresh_interval</code> if the freshness requirement allows it.</td><td>Measure write/search latency and time until an updated passage becomes searchable. If S3 edits never arrive in the index, check ingestion or sync status first.</td></tr>
+      <tr><th scope="row">Filtering after k-NN drops nearly all hits for one product.</th><td>Use a filter inside <code>knn</code> with a supported engine and method.</td><td>Apply eligibility within the search. Confirm enough eligible documents exist and review latency at realistic selectivity.</td></tr>
+      <tr><th scope="row">Exact search finds neighbors that ANN misses.</th><td>For compatible HNSW configurations, test a larger <code>ef_search</code>.</td><td>Measure recall against exact neighbors and check latency. Engine and version determine whether and how this setting is used.</td></tr>
+      <tr><th scope="row">Correct passages rank below exact keyword matches.</th><td>Evaluate hybrid score normalization and weights on a labeled query set.</td><td>Test exact part numbers and paraphrases independently. Rerank candidates when that gives better ordering.</td></tr>
+      <tr><th scope="row">Vector memory is too high.</th><td>Test a supported <code>on_disk</code> configuration with suitable compression and rescoring.</td><td>Measure memory, recall and latency. Compression alone does not establish acceptable ranking quality.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Practice</h2>
+  <form class="quiz" data-quiz>
+    <fieldset>
+      <legend>Select two. The PDF table is flattened during extraction and the app must restrict searches to the signed-in operator’s product family.</legend>
+      <label><input type="checkbox" data-correct> Use a supported table-aware parser.</label>
+      <p class="choice-feedback" hidden>This addresses the loss at extraction.</p>
+      <label><input type="checkbox"> Use hierarchical chunking to reconstruct the original cells.</label>
+      <p class="choice-feedback" hidden>Chunking receives whatever the parser extracted. It can preserve context around surviving content.</p>
+      <label><input type="checkbox" data-correct> Apply an eligibility filter derived from the operator’s authorized scope.</label>
+      <p class="choice-feedback" hidden>Use a trusted, server-derived scope before passages reach the user or model.</p>
+      <label><input type="checkbox"> Rerank returned candidates to ensure product-family authorization.</label>
+      <p class="choice-feedback" hidden>Reranking changes relevance order. It provides no eligibility enforcement.</p>
+    </fieldset>
+    <button type="submit">Check choices</button>
+    <p class="quiz-result" role="status"></p>
+    <noscript><p>Review the options using the comparison above.</p></noscript>
+  </form>
+  <details>
+    <summary>Correct passages reach the model, but it invents a torque value. What do you evaluate?</summary>
+    <p>Check generated-answer faithfulness and consider a grounding check for runtime screening. Use <a href="evaluation-and-observability.html">retrieval coverage</a> when the fact is missing from the input to generation.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html">Knowledge Bases overview</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-multimodal-choose-approach.html">Multimodal ingestion choices</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/webcrawl-data-source-connector.html">Crawler connector availability</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html">Search configuration</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-managed-kb.html">Managed retrieval operations</a></li>
+      <li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/bp.html">OpenSearch refresh intervals</a></li>
+      <li><a href="https://docs.opensearch.org/latest/query-dsl/specialized/k-nn/index/">k-NN queries and engine options</a></li>
+      <li><a href="https://docs.opensearch.org/latest/mappings/supported-field-types/knn-memory-optimized/">Disk-based and compressed vectors</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

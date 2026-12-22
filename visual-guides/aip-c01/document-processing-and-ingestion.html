@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document processing and ingestion</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>Document processing and ingestion</h1>
+    <p class="intro">Choose the service by what you need to extract, where the source arrives and which checks must pass before it enters training or retrieval.</p>
+  </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/textract/latest/dg/limits-document.html">Textract Core</a></th><td>Synchronous: 10 MB, one page for PDF/TIFF. Async PDF/TIFF: 500 MB and 3,000 pages; JPEG/PNG remain 10 MB. Queries per page: 15 sync, 30 async.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/bda-limits.html">Bedrock Data Automation</a></th><td>Async API documents up to 500 MB; console limit 200 MB. Splitting supports 3,000 input pages, with up to 20 pages per logical document. Splitting is off by default.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/comprehend/latest/dg/realtime-pii-api.html">Comprehend PII</a></th><td>Real-time DetectPiiEntities accepts up to 100 KB of UTF-8 text. It returns offsets and types. Batch PII jobs support redaction.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="textract-processing-modes">
+  <h2>Amazon Textract · Sync or async?</h2>
+  <p>Choose by page count, file size and whether the caller needs an immediate result.</p>
+  <article class="visual-card">
+    <h3>Synchronous · wait for the response</h3>
+    <div class="concept-svg-wrap" data-textract-flow="sync"></div>
+    <p>Use for a single-page receipt or form when a near-real-time response is useful. PDF and TIFF must be one page. The synchronous size limit is 10 MB.</p>
+  </article>
+  <article class="visual-card">
+    <h3>Asynchronous · collect results later</h3>
+    <div class="concept-svg-wrap" data-textract-flow="async"></div>
+    <p>Upload the document to S3, start the job, then use an SNS completion notification or check the job status. Retrieve results with the matching Get API, following pagination when present. PDF and TIFF support up to 500 MB and 3,000 pages.</p>
+  </article>
+  <div class="textract-selector">
+    <label for="textract-scenario">Try a scenario</label>
+    <select id="textract-scenario">
+      <option value="receipt">One-page receipt, immediate response</option>
+      <option value="report">200-page PDF, batch extraction</option>
+      <option value="form">Single-page form, background processing</option>
+      <option value="large">Single-page PDF over 10 MB</option>
+    </select>
+    <p id="textract-answer" aria-live="polite"></p>
+  </div>
+  <p>For plain text, use DetectDocumentText or StartDocumentTextDetection / GetDocumentTextDetection. For forms and tables, use AnalyzeDocument or StartDocumentAnalysis / GetDocumentAnalysis with the required feature types. For invoices and receipts, consider AnalyzeExpense or its StartExpenseAnalysis / GetExpenseAnalysis pair.</p>
+  <p><a href="https://docs.aws.amazon.com/textract/latest/dg/sync.html">AWS synchronous processing</a> · <a href="https://docs.aws.amazon.com/textract/latest/dg/async.html">AWS asynchronous processing</a> · <a href="https://docs.aws.amazon.com/textract/latest/dg/limits-document.html">AWS document limits</a></p>
+</section>
+<section>
+  <h2>Match the input to the output</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Document</h3><ol class="visual-steps"><li><strong>Source</strong><span>Scanned invoice or form</span></li><li><strong>Process</strong><span>Textract or BDA extracts fields</span></li><li><strong>Output</strong><span>Structured text, tables or fields</span></li></ol></article>
+<article class="visual-card"><h3>Audio</h3><ol class="visual-steps"><li><strong>Source</strong><span>Recording in S3</span></li><li><strong>Process</strong><span>Transcribe batch job</span></li><li><strong>Output</strong><span>Transcript in S3 for downstream processing</span></li></ol></article>
+<article class="visual-card"><h3>Protected training</h3><ol class="visual-steps"><li><strong>Source</strong><span>Partner uploads to staging</span></li><li><strong>Process</strong><span>Scan, validate and approve</span></li><li><strong>Output</strong><span>Approved data promoted to training prefix</span></li></ol></article>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Input and requirement</th><th scope="col">Use</th><th scope="col">What to verify</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Scan a form or invoice for text and tables.</th><td>Amazon Textract text detection or document analysis with forms and tables. Use AnalyzeExpense for supported invoices or receipts.</td><td>Choose the feature based on the structure needed. Use async analysis for supported multipage PDF/TIFF. An appropriate trained adapter can customize Queries extraction.</td></tr>
+      <tr><th scope="row">Separate logical documents in one PDF and extract from different layouts.</th><td>Bedrock Data Automation project with document splitting and relevant blueprints.</td><td>After splitting, matching selects a blueprint for the logical document. Give distinct layouts clear blueprint descriptions and validate mixed-document examples.</td></tr>
+      <tr><th scope="row">Create a transcript or accept one from a vendor.</th><td>Amazon Transcribe batch jobs output to S3. Use object events or a completion event to start downstream processing.</td><td>Normalize both transcript sources into the same format. Keep output prefixes and input triggers distinct and handle duplicate deliveries.</td></tr>
+      <tr><th scope="row">Identify known PII or customer-specific products in text.</th><td>Comprehend PII detection for supported entities. Use a custom entity recognizer for domain-specific names.</td><td>Extraction gives entities and offsets. Apply redaction before inference when required. Store the selected product in application session state as needed.</td></tr>
+      <tr><th scope="row">Classify a support request as billing or technical.</th><td>Comprehend custom classification where a trained classifier fits the requirement.</td><td>Real-time custom classification needs a managed endpoint. Language detection identifies the language of the request.</td></tr>
+      <tr><th scope="row">Locate a shot in stored video.</th><td>Rekognition Video Segment Detection.</td><td>Use returned timestamps to link to a segment. Add clipping if users need separate video objects.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Separate intake, governance and promotion</h2>
+  <ol class="flow">
+    <li>Receive vendor files</li>
+    <li>Stage in S3</li>
+    <li>Scan and validate</li>
+    <li>Promote approved objects</li>
+    <li>Ingest for training or RAG</li>
+  </ol>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Decision</th><th scope="col">Use</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Partner can only push over SFTP</th><td>Use AWS Transfer Family with a restricted S3 home scope and authenticate the partner as configured, for example with a registered public key.</td></tr>
+      <tr><th scope="row">Track data definitions and revisions</th><td>Choose Glue Data Catalog for table metadata and schemas. Use S3 Versioning when you need past versions of the stored objects. Configure the relevant CloudTrail data events for actual S3 object-read auditing.</td></tr>
+      <tr><th scope="row">Discover sensitive data already in S3</th><td>Use Macie findings and EventBridge for post-discovery actions, such as quarantining a flagged object. For preventive control, keep inputs staged until a required review or scan passes.</td></tr>
+      <tr><th scope="row">Reject a poor-quality dataset before upload to training</th><td>Run a validation rule before promotion. For example, fail promotion when at least 2% of required review fields are empty. Send monitoring events as a separate action.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Practice in the Studio</h2>
+  <ul class="links"><li><a target="_top" href="http://127.0.0.1:3000/#/textract/AnalyzeDocument" data-studio-route="textract/AnalyzeDocument">Textract AnalyzeDocument</a></li><li><a target="_top" href="http://127.0.0.1:3000/#/transcribe/StartTranscriptionJob" data-studio-route="transcribe/StartTranscriptionJob">Transcribe StartTranscriptionJob</a></li><li><a target="_top" href="http://127.0.0.1:3000/#/comprehend/DetectPiiEntities" data-studio-route="comprehend/DetectPiiEntities">Comprehend DetectPiiEntities</a></li></ul>
+  <details>
+    <summary>A partner sends a PDF of unrelated bills every day. Layout-specific fields are required. What do you use?</summary>
+    <p>Receive the PDFs with Transfer Family. Enable BDA logical document splitting and provide one relevant blueprint per distinct document type. Validate extraction results before promotion.</p>
+  </details>
+  <details>
+    <summary>A training prefix may contain only approved files. Can a Macie discovery job be the promotion gate by itself?</summary>
+    <p>Keep incoming files separate and promote only once the required scan and validation pass. Macie discovery and EventBridge findings support detection and remediation after analysis.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/textract/latest/dg/api-async.html">Textract async workflows</a></li>
+      <li><a href="https://docs.aws.amazon.com/textract/latest/dg/how-it-works-custom-queries.html">Textract adapters</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/bda-document-splitting.html">BDA splitting and blueprint matching</a></li>
+      <li><a href="https://docs.aws.amazon.com/comprehend/latest/dg/class-sync-api.html">Comprehend classifier endpoints</a></li>
+      <li><a href="https://docs.aws.amazon.com/macie/latest/user/discovery-jobs-create.html">Macie discovery jobs</a></li>
+      <li><a href="https://docs.aws.amazon.com/transfer/latest/userguide/service-managed-users.html">Transfer Family service-managed users</a></li>
+      <li><a href="https://docs.aws.amazon.com/rekognition/latest/dg/segment-api.html">Rekognition Segment API</a></li>
+      <li><a href="knowledge-bases-and-rag.html">Knowledge Bases and RAG</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

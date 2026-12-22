@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Search strategies</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <link rel="stylesheet" href="guide-colors.css">
+  <link rel="stylesheet" href="guide-icons.css">
+  <link rel="stylesheet" href="search-strategies.css">
+  <script src="guide-practice.js" defer></script>
+  <script src="guide-icons.js" defer></script>
+  <script src="search-strategies.js" defer></script>
+<link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body><main>
+  <header>
+    <h1>Search strategies</h1>
+    <p class="intro">Explore semantic search, keywords, hybrid ranking, reranking and filters with the same document collection.</p>
+  </header>
+  <!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/APIReference/API_KnowledgeBaseVectorSearchConfiguration.html">Knowledge Bases retrieval</a></th><td>Default up to 5 chunks; numberOfResults maximum 100. Hierarchical chunking can return fewer parent results.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/vector-search.html">OpenSearch vectors</a></th><td>Dimension limits depend on engine and version. Current vector search documentation lists up to 16,000 dimensions; check the selected engine and collection. Match index dimensions to the embedding model.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html">Bedrock inference</a></th><td>Request and token quotas vary by model, Region and endpoint. Runtime token quotas can combine input and output; embedding models use request quotas. Check Service Quotas.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section id="semantic">
+    <h2>Semantic search</h2>
+    <p>Embed the query and documents into a compatible vector space. Search for nearby vectors to find similar meaning, even when the words differ.</p>
+    <div class="search-demo" data-mode="semantic"></div>
+    <aside class="note"><p>Useful for paraphrases. Exact identifiers can be missed, and embedding quality matters.</p></aside>
+  </section>
+  <section id="keyword">
+    <h2>Keyword search</h2>
+    <p>Match terms in the indexed text. Lexical ranking methods such as BM25 consider term frequency and document length.</p>
+    <div class="search-demo" data-mode="keyword"></div>
+    <aside class="note"><p>Useful for exact error codes, product IDs and names. Synonyms can be missed unless the search configuration handles them.</p></aside>
+  </section>
+  <section id="hybrid">
+    <h2>Hybrid search</h2>
+    <p>Run lexical and vector retrieval, then combine their rankings. This example uses reciprocal rank fusion (RRF) with a rank constant of 60.</p>
+    <div class="search-demo" data-mode="hybrid"></div>
+    <aside class="note"><p>Use hybrid search when meaning and exact terms both matter. RRF adds 1 / (60 + rank) for each list containing the document.</p></aside>
+  </section>
+  <section id="reranking">
+    <h2>Reranking</h2>
+    <p>Retrieve candidates first, then score their relevance to the query with a reranker. Only the candidates passed to the reranker can move up.</p>
+    <div class="search-demo" data-mode="reranking"></div>
+    <aside class="note"><p>Increase the candidate pool if relevant documents never reach the reranker. Measure quality and added latency.</p></aside>
+  </section>
+  <section id="filtering">
+    <h2>Filtering</h2>
+    <p>Use metadata to restrict eligible documents. Compare filtering within retrieval with filtering after taking the top results.</p>
+    <div class="search-demo" data-mode="filtering"></div>
+    <aside class="note"><p>Post-filtering can leave fewer than k results. Enforce authorization using trusted caller identity and access controls. A client-selected filter is never sufficient authorization.</p></aside>
+  </section>
+  <section id="exam-practice">
+    <h2>Exam practice</h2>
+    <p>Choose the technique that addresses the stated failure mode.</p>
+    <div class="search-demo" data-mode="practice"></div>
+  </section>
+  <footer>
+    <h2>References</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html">Bedrock search configuration</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/rerank.html">Bedrock reranking</a></li>
+      <li><a href="https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/rrf/">OpenSearch RRF</a></li>
+      <li><a href="https://docs.opensearch.org/latest/vector-search/filter-search-knn/index/">OpenSearch filtering</a></li>
+      <li><a href="knowledge-bases-and-rag.html">Knowledge Bases &amp; RAG</a></li>
+      <li><a href="opensearch-indexing-and-tuning.html">OpenSearch tuning</a></li>
+      <li><a href="opensearch-neural-search.html">OpenSearch ML connectors and neural search</a></li>
+    </ul>
+  </footer>
+</main></body>
+</html>

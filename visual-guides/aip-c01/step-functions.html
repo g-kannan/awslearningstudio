@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS Step Functions</title><link rel="stylesheet" href="comparison-guide.css"><script src="guide-practice.js" defer></script><link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head><body><main><header><h1>AWS Step Functions</h1><p class="intro">Compare options, trade-offs and exam scenarios.</p></header><ol class="flow" aria-label="Processing flow"><li>Start execution</li><li>Task</li><li>Choice</li><li>Retry / Catch</li><li>Result</li></ol>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html">Step Functions</a></th><td>Standard runs up to 1 year; Express up to 5 minutes. Task, state and execution input/output is limited to 256 KiB. Express does not support .sync or callback tokens.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section><h2>Standard vs Express</h2><div class="table-wrap"><table><thead><tr><th>Feature</th><th>Standard</th><th>Express</th></tr></thead><tbody>
+<tr><th scope="row">Duration</th><td>Up to one year</td><td>Up to five minutes</td></tr>
+<tr><th scope="row">Execution</th><td>Exactly once workflow execution unless retries configured</td><td>Async at least once, sync at most once</td></tr>
+<tr><th scope="row">History</th><td>Step Functions execution history</td><td>CloudWatch Logs for execution history</td></tr>
+<tr><th scope="row">Billing</th><td>State transitions</td><td>Executions, duration and memory</td></tr>
+<tr><th scope="row">Example</th><td>Human approval for document release</td><td>High-volume event transformations</td></tr>
+</tbody></table></div></section>
+<section><h2>Integration patterns</h2><div class="table-wrap"><table><thead><tr><th>Pattern</th><th>Use</th><th>Example</th></tr></thead><tbody>
+<tr><th scope="row">Request response</th><td>Continue after API response</td><td>Invoke Lambda</td></tr>
+<tr><th scope="row">Run a job (.sync)</th><td>Wait for supported job in Standard</td><td>SageMaker training</td></tr>
+<tr><th scope="row">Callback (.waitForTaskToken)</th><td>Wait for external callback in Standard</td><td>Human approval</td></tr>
+<tr><th scope="row">Map</th><td>Process collection items</td><td>Embed document chunks</td></tr>
+<tr><th scope="row">Parallel</th><td>Run branches concurrently</td><td>Independent validation checks</td></tr>
+</tbody></table></div></section>
+<section><h2>Failure handling</h2><div class="table-wrap"><table><thead><tr><th>Feature</th><th>Purpose</th><th>Example</th></tr></thead><tbody>
+<tr><th scope="row">Retry</th><td>Retry transient errors with backoff</td><td>Model throttling within latency budget</td></tr>
+<tr><th scope="row">Catch</th><td>Handle terminal errors</td><td>Route failed document to review</td></tr>
+<tr><th scope="row">Wait</th><td>Delay progression</td><td>Delay before checking status</td></tr>
+<tr><th scope="row">Choice</th><td>Branch on conditions</td><td>Route PII findings to review</td></tr>
+</tbody></table></div></section>
+<section><h2>Exam scenarios</h2>
+<details><summary>Duration — which approach fits?</summary><p>Up to one year · Up to five minutes</p></details>
+<details><summary>Execution — which approach fits?</summary><p>Exactly once workflow execution unless retries configured · Async at least once, sync at most once</p></details>
+<details><summary>Request response — which approach fits?</summary><p>Continue after API response · Invoke Lambda</p></details>
+<details><summary>Run a job (.sync) — which approach fits?</summary><p>Wait for supported job in Standard · SageMaker training</p></details>
+<details><summary>Retry — which approach fits?</summary><p>Retry transient errors with backoff · Model throttling within latency budget</p></details>
+<details><summary>Catch — which approach fits?</summary><p>Handle terminal errors · Route failed document to review</p></details>
+</section><section><h2>Implementation notes</h2><aside class="note"><p>Make external side effects idempotent when retries or duplicate executions are possible. Workflow type is fixed at creation.</p></aside></section><footer><h2>References</h2><ul class="links"><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html" target="_blank" rel="noopener">Workflow types</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html" target="_blank" rel="noopener">Integration patterns</a></li><li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html" target="_blank" rel="noopener">Error handling</a></li></ul></footer></main></body></html>

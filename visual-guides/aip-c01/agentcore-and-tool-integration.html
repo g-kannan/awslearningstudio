@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentCore and tool integration</title>
+  <link rel="stylesheet" href="comparison-guide.css">
+  <script src="guide-practice.js" defer></script>
+<link rel="stylesheet" href="guide-colors.css"><link rel="stylesheet" href="guide-icons.css"><script src="guide-icons.js" defer></script><link rel="stylesheet" href="concept-diagrams.css"><script src="concept-diagrams.js" defer></script><script src="guide-lessons.js" defer></script></head>
+<body>
+<main>
+  <header>
+    <h1>AgentCore and tool integration</h1>
+    <p class="intro">Choose the component by who is calling, what the agent delegates and where the code runs.</p>
+  </header>
+<!-- service-limits -->
+<section id="service-limits"><h2>Limits and gotchas</h2><p>Check the linked AWS documentation for current scope and account quotas.</p><div class="table-wrap"><table><thead><tr><th>Service or feature</th><th>Limit and exam takeaway</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-lifecycle-settings.html">AgentCore Runtime</a></th><td>MicroVM default idle timeout 15 minutes, maximum lifetime 8 hours. Lifecycle settings are configurable; capacity-provider runtimes have different limits up to 14 days.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html">Lambda Event Functions</a></th><td>Current maximum is 30 minutes (1,800 seconds); default 3 seconds. Managed Instances support up to 90 minutes for eligible asynchronous and event-source invocations, with exceptions. Older questions often use 15 minutes.</td></tr>
+<tr><th scope="row"><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html">API Gateway REST</a></th><td>Buffered integration defaults to 29 seconds. Regional and private REST APIs can request a higher quota, potentially reducing regional throttle quota. Edge-optimized REST cannot.</td></tr>
+</tbody></table></div></section>
+<!-- /service-limits -->
+<section>
+  <h2>Runtime, Gateway and Identity</h2>
+  <div class="visual-grid">
+<article class="visual-card"><h3>Agent and tools</h3><ol class="visual-steps"><li><strong>Input</strong><span>User request → Runtime agent</span></li><li><strong>Discovery</strong><span>Gateway finds authorized tool</span></li><li><strong>Output</strong><span>Tool result → agent response</span></li></ol></article>
+<article class="visual-card"><h3>Delegated action</h3><ol class="visual-steps"><li><strong>Identity</strong><span>Signed-in user authorizes access</span></li><li><strong>Credential</strong><span>Authorization code → scoped user token</span></li><li><strong>Output</strong><span>Tool performs action on user's behalf</span></li></ol></article>
+<article class="visual-card"><h3>Agent delegation</h3><ol class="visual-steps"><li><strong>Input</strong><span>Agent sends A2A request</span></li><li><strong>Protocol</strong><span>JSON-RPC over HTTP</span></li><li><strong>Output</strong><span>Specialist agent response</span></li></ol></article>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Requirement</th><th scope="col">Component</th><th scope="col">Deciding detail</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Run the agent or an MCP server.</th><td>AgentCore Runtime.</td><td>Deploy an application that meets the configured protocol contract. The Runtime manages hosting and session isolation.</td></tr>
+      <tr><th scope="row">Discover a few relevant tools from a large catalog.</th><td>AgentCore Gateway with semantic tool search enabled.</td><td>Expose approved targets and look up relevant tools by intent. Verify authorization independently of tool discovery.</td></tr>
+      <tr><th scope="row">Use short-running tool code with small resource needs.</th><td>Lambda function target where supported.</td><td>Use Gateway to expose the approved schema and invoke the function.</td></tr>
+      <tr><th scope="row">Run a containerized tool with heavier dependencies or specialized scaling.</th><td>Choose appropriate container hosting, such as ECS, and expose a supported MCP or HTTP endpoint.</td><td>Gateway can target the documented endpoint type. Set network access, authentication and timeout behavior.</td></tr>
+      <tr><th scope="row">Perform an action as an employee.</th><td>AgentCore Identity with user-delegated OAuth authorization code flow.</td><td>Obtain user consent and an appropriately scoped token bound to that user's authorization. Client credentials represents the calling service.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<section>
+  <h2>Pick the protocol contract</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Protocol</th><th scope="col">Default port and path</th><th scope="col">What it models</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">HTTP</th><td>8080, <code>/invocations</code> for requests and <code>/ws</code> for WebSocket.</td><td>Call an application endpoint.</td></tr>
+      <tr><th scope="row">MCP</th><td>8000, <code>/mcp</code>.</td><td>Expose or consume tools using the Runtime's supported Streamable HTTP transport.</td></tr>
+      <tr><th scope="row">A2A</th><td>9000, root <code>/</code>.</td><td>Delegate work between agents using the documented JSON-RPC 2.0 over HTTP contract and Agent Card discovery.</td></tr>
+    </tbody>
+  </table></div>
+  <p>These are documented defaults. Check configurable port and path settings and the deployment contract for the selected protocol.</p>
+</section>
+<section>
+  <h2>Review behavior before release</h2>
+  <ol class="flow">
+    <li>Version prompt and tool schema</li>
+    <li>Run reference tasks and rule checks</li>
+    <li>Review traces and safety assessments</li>
+    <li>Promote the approved version</li>
+  </ol>
+  <p>Put prompts and expected tool contract changes through the same review and automated checks as application code. Orchestration traces show events such as model and tool calls. Guardrail assessments show policy interventions. Use an evaluation dataset for response quality and a deterministic validator for tool parameters, permissions and required schemas.</p>
+  <p>For developer tooling questions, distinguish general completions and documentation lookup from project-aware IDE assistance and targeted code review. The current Amazon Q Developer documentation describes IDE support and lifecycle dates.</p>
+</section>
+<section>
+  <h2>Practice</h2>
+  <details>
+    <summary>An inventory agent has 300 tools and must select a short list without adding an orchestration tier. What fits?</summary>
+    <p>Use Gateway semantic search over approved tools. Runtime hosts your agent’s execution, while Gateway supplies discovery and invocation capabilities.</p>
+  </details>
+  <details>
+    <summary>The agent must update a task on behalf of the signed-in employee. Which OAuth grant matches?</summary>
+    <p>Use the authorization code flow with user consent. Client credentials would obtain a token for the service identity.</p>
+  </details>
+  <details>
+    <summary>A sub-agent advertises a capability card and accepts JSON-RPC requests. Which Runtime protocol fits?</summary>
+    <p>Choose A2A and use its documented Agent Card and serving contract. Choose MCP for tool discovery and invocation.</p>
+  </details>
+</section>
+  <footer>
+    <h2>References and related guides</h2>
+    <ul class="links">
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-service-contract.html">Runtime service contract</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-a2a-protocol-contract.html">A2A contract</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-core-concepts.html">Gateway concepts and targets</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-create-api.html">Configure semantic search</a></li>
+      <li><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/oauth2-authorization-url-session-binding.html">OAuth session binding and consent</a></li>
+      <li><a href="https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/q-in-IDE-chat.html">Amazon Q Developer IDE assistance</a></li>
+      <li><a href="https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/code-reviews.html">Amazon Q Developer code reviews</a></li>
+      <li><a href="evaluation-and-observability.html">Evaluation and observability</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>
